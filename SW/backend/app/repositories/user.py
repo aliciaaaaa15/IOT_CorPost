@@ -7,7 +7,7 @@ from app.core.exceptions import ConflictException
 from app.core.response_codes import ResponseCode
 from app.models.reading import Reading
 from app.models.user import User
-from app.models.weekly_report import WeeklyReport
+from app.models.report import WeeklyReport
 
 def get_by_id(db: Session, user_id: str) -> User | None:
     return db.get(User, user_id)
