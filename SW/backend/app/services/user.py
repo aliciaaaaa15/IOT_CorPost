@@ -85,9 +85,9 @@ def link_device(
     db: Session,
     current_user: User
 ):
-    current_user.device_id = validate_device_id(device_data.device_id)
-
-    user = user_repository.update_device_id(db, current_user)
+    user = user_repository.set_device_id(
+        db, current_user, validate_device_id(device_data.device_id)
+    )
 
     return get_profile(user)
 
@@ -112,8 +112,5 @@ def unlink_device(
     db: Session,
     current_user: User
 ):
-    # override the actual device_id value with None
-    current_user.device_id = None
-
-    user_repository.update_device_id(db, current_user)
+    user_repository.set_device_id(db, current_user, None)
     

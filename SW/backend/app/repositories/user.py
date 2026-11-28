@@ -54,11 +54,15 @@ def update(db: Session, user: User) -> User:
     return user
 
 
-def update_device_id(db: Session, user: User) -> User:
+def set_device_id(db: Session, user: User, new_device_id: str | None) -> User:
+    """Pair the user with a device (or unpair with None).
+    The readings of the device being replaced are deleted in the same transaction."""
+    if new_device_id == user.device_id:
+        return user  # nothing changes, keep the readings
+
     try:
-        # delete device readings
-        _delete_readings(db, user)
-        # save changes (update device_id with value on memory and reading removal)
+        _delete_readings(db, user)  # still the OLD device_id here
+        user.device_id = new_device_id
         db.commit()
     except IntegrityError:
         # a device con only be registered for one user, device_id is unique
