@@ -13,6 +13,7 @@ from app.validation.rules import (
     EMAIL_RULES,
     USERNAME_RULES,
     PASSWORD_RULES,
+    DEVICE_ID_RULES,
 )
 
 
@@ -226,6 +227,13 @@ def validate_password(password: str) -> str:
     return validate_text(
         value=password,
         **PASSWORD_RULES,
+    )
+
+
+def validate_device_id(device_id: str) -> str:
+    return validate_text(
+        value=device_id,
+        **DEVICE_ID_RULES,
     )
 
 

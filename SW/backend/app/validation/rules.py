@@ -5,6 +5,31 @@ from decimal import Decimal
 from app.core.response_codes import ResponseCode
 
 
+# DEVICE ID
+# nRF52 FICR DEVICEID (64 bit) as 16 hex characters, exposed by the firmware
+# in the "Device ID" GATT characteristic. Stored uppercase.
+
+DEVICE_ID_PATTERN = re.compile(r"^[0-9A-F]{16}$")
+
+DEVICE_ID_RULES = {
+    "field_name": "Device ID",
+    "codes": {
+        "empty": ResponseCode.DEVICE_ID_EMPTY,
+        "too_short": ResponseCode.DEVICE_ID_TOO_SHORT,
+        "too_long": ResponseCode.DEVICE_ID_TOO_LONG,
+        "spaces": ResponseCode.DEVICE_ID_CONTAINS_SPACES,
+        "control": ResponseCode.DEVICE_ID_CONTROL_CHARACTERS,
+        "invalid": ResponseCode.DEVICE_ID_INVALID_CHARACTERS,
+    },
+    "min_length": 16,
+    "max_length": 16,
+    "pattern": DEVICE_ID_PATTERN,
+    "allow_spaces": False,
+    "strip": True,
+    "normalize": "upper",
+}
+
+
 # EMAIL
 
 EMAIL_PATTERN = re.compile(

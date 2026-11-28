@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, UTC
+
 from fastapi import Depends
 
 from jose import JWTError, jwt
@@ -24,6 +26,43 @@ pwd_context = CryptContext(
 def hash_password(password: str) -> str:
 
     return pwd_context.hash(password)
+
+
+def verify_password(
+    plain_password: str,
+    hashed_password: str,
+) -> bool:
+
+    return pwd_context.verify(
+        plain_password,
+        hashed_password,
+    )
+
+
+def create_token(
+    user_id: str,
+    expiration_time: int,
+    token_type: str = "access",
+    token_version: int = 0,
+) -> str:
+
+    expire = datetime.now(UTC) + timedelta(
+        minutes=expiration_time,
+    )
+
+    payload = {
+        "sub": str(user_id),
+        "type": token_type,
+        "ver": token_version,
+        "exp": expire,
+    }
+
+    return jwt.encode(
+        payload,
+        config.JWT_SECRET,
+        algorithm=config.JWT_ALGORITHM,
+    )
+
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -57,7 +96,8 @@ def get_current_user(
 
     user = user_repository.get_by_id(db, user_id)
 
-    if user is None:
+    # token_version changes with the password: tokens issued before are rejected
+    if user is None or payload.get("ver") != user.token_version:
         raise AuthenticationException(
             code=ResponseCode.INVALID_TOKEN,
             message="Invalid token.",

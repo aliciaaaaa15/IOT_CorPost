@@ -5,6 +5,7 @@
  *     Reading (Notify)  device -> app, 24 B packet
  *     Command (Write)   app -> device, opcode + parameter
  *     Time    (Write)   app -> device, uint32 LE with the UTC time
+ *     Device ID (Read)  device -> app, 16 ASCII hex chars (chip's FICR DEVICEID)
  * - Security: LE Secure Connections with passkey (level 4: AES-CCM encryption and
  *   authenticated against MITM). All characteristics require that level.
  *   Bonding stored in flash and only one phone paired at a time.
@@ -19,6 +20,7 @@
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/hci.h>
 #include <zephyr/bluetooth/uuid.h>
+#include <zephyr/drivers/hwinfo.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/crc.h>
@@ -35,8 +37,32 @@ static const struct bt_uuid_128 uuid_service = BT_UUID_INIT_128(CORPOST_UUID(1))
 static const struct bt_uuid_128 uuid_reading = BT_UUID_INIT_128(CORPOST_UUID(2));
 static const struct bt_uuid_128 uuid_command = BT_UUID_INIT_128(CORPOST_UUID(3));
 static const struct bt_uuid_128 uuid_time = BT_UUID_INIT_128(CORPOST_UUID(4));
+static const struct bt_uuid_128 uuid_device_id = BT_UUID_INIT_128(CORPOST_UUID(5));
 
 static const struct ble_cmd_handlers *cmd;
+
+/* ---------------------------------------------------------------------------
+ * Device ID: the chip's factory-unique 64-bit ID (FICR->DEVICEID), as 16 uppercase
+ * hex characters + NUL. It is the same for any phone, so the backend can link the
+ * device to the user's account. Computed once in ble_init().
+ * --------------------------------------------------------------------------- */
+#define DEVICE_ID_BYTES 8
+static char device_id_str[2 * DEVICE_ID_BYTES + 1] = "0000000000000000";
+
+static void device_id_init(void)
+{
+	uint8_t id[DEVICE_ID_BYTES];
+	ssize_t n = hwinfo_get_device_id(id, sizeof(id));
+
+	if (n != DEVICE_ID_BYTES) {
+		printk("BLE: could not read the device ID (%d)\n", (int)n);
+		return;
+	}
+	for (int i = 0; i < DEVICE_ID_BYTES; i++) {
+		snprintk(&device_id_str[2 * i], 3, "%02X", id[i]);
+	}
+	printk("BLE: device ID = %s\n", device_id_str);
+}
 
 /* ---------------------------------------------------------------------------
  * UTC time. The nRF has no real-time clock: the app writes the UTC time on connect and
@@ -218,6 +244,13 @@ static ssize_t write_time(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	return len;
 }
 
+static ssize_t read_device_id(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+			      void *buf, uint16_t len, uint16_t offset)
+{
+	return bt_gatt_attr_read(conn, attr, buf, len, offset, device_id_str,
+				 sizeof(device_id_str) - 1);
+}
+
 static void reading_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
 	printk("BLE Reading notifications %s\n",
@@ -242,6 +275,10 @@ BT_GATT_SERVICE_DEFINE(corpost_svc,
 	BT_GATT_CHARACTERISTIC(&uuid_time.uuid, BT_GATT_CHRC_WRITE,
 			       BT_GATT_PERM_WRITE_AUTHEN, NULL, write_time, NULL),
 	BT_GATT_CUD("Time", BT_GATT_PERM_READ),
+
+	BT_GATT_CHARACTERISTIC(&uuid_device_id.uuid, BT_GATT_CHRC_READ,
+			       BT_GATT_PERM_READ_AUTHEN, read_device_id, NULL, NULL),
+	BT_GATT_CUD("Device ID", BT_GATT_PERM_READ),
 );
 
 #define READING_ATTR (&corpost_svc.attrs[1])
@@ -441,6 +478,7 @@ int ble_init(const struct ble_cmd_handlers *handlers)
 	int err;
 
 	cmd = handlers;
+	device_id_init();
 
 	err = bt_conn_auth_cb_register(&auth_callbacks);
 	err |= bt_conn_auth_info_cb_register(&auth_info_callbacks);
