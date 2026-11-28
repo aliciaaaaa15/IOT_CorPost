@@ -25,6 +25,27 @@ from app.main import app
 from tests import helpers
 
 
+def _date_trunc(field, value, tz):
+    """SQLite stand-in for Postgres date_trunc(field, timestamptz, 'UTC').
+    Weeks start on Monday, like Postgres. Returns 'YYYY-MM-DD HH:MM:SS'."""
+    from datetime import datetime, timedelta
+
+    if value is None:
+        return None
+    dt = datetime.fromisoformat(value)
+    if field == "hour":
+        dt = dt.replace(minute=0, second=0, microsecond=0)
+    elif field == "day":
+        dt = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    elif field == "week":
+        dt = (dt - timedelta(days=dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    elif field == "month":
+        dt = dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    else:
+        raise ValueError(f"unsupported date_trunc field: {field}")
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
 @pytest.fixture(autouse=True)
 def sqlite_compatible_inserts(monkeypatch):
     """Repositories that use `sqlalchemy.dialects.postgresql.insert` (ON CONFLICT DO NOTHING)
@@ -52,6 +73,8 @@ def engine():
     def _fk_on(dbapi_conn, _):
         # SQLite ignores FKs by default; needed for ON DELETE CASCADE
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
+        # Postgres date_trunc(field, ts, tz) does not exist in SQLite: emulate it (UTC only)
+        dbapi_conn.create_function("date_trunc", 3, _date_trunc)
 
     Base.metadata.create_all(eng)
     yield eng
