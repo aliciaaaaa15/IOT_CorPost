@@ -1,11 +1,8 @@
-from datetime import datetime, timedelta, UTC
-
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password, create_token
 from app.core.response_codes import ResponseCode
 from app.core.exceptions import (
     ConflictException,
@@ -24,12 +21,6 @@ from app.schemas.auth import (
     RegisterInput,
     LoginInput,
     RefreshInput
-)
-
-
-pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto",
 )
 
 
@@ -86,9 +77,9 @@ def login_user(
             message="Invalid credentials.",
         )
 
-    access_token = create_token(user.id, config.ACCESS_EXPIRE_MINUTES, "access")
+    access_token = create_token(user.id, config.ACCESS_EXPIRE_MINUTES, "access", user.token_version)
 
-    refresh_token = create_token(user.id, config.REFRESH_EXPIRE_MINUTES, "refresh")
+    refresh_token = create_token(user.id, config.REFRESH_EXPIRE_MINUTES, "refresh", user.token_version)
 
     return {
         "access_token": access_token,
@@ -110,46 +101,15 @@ def refresh_access_token(
     except (JWTError, KeyError):
         raise AuthenticationException(ResponseCode.INVALID_TOKEN, "Invalid token.")
 
-    if user_repository.get_by_id(db, user_id) is None:
+    user = user_repository.get_by_id(db, user_id)
+
+    # a changed password bumps token_version: older refresh tokens are no longer valid
+    if user is None or payload.get("ver") != user.token_version:
         raise AuthenticationException(ResponseCode.INVALID_TOKEN, "Invalid token.")
 
-    access_token = create_token(user_id, config.ACCESS_EXPIRE_MINUTES, "access")
+    access_token = create_token(user_id, config.ACCESS_EXPIRE_MINUTES, "access", user.token_version)
 
     return {
         "access_token": access_token,
         "token_type": "bearer"
     }
-
-
-def verify_password(
-    plain_password: str,
-    hashed_password: str,
-) -> bool:
-
-    return pwd_context.verify(
-        plain_password,
-        hashed_password,
-    )
-
-
-def create_token(
-    user_id: str,
-    expiration_time: int,
-    token_type: str = "access",
-) -> str:
-
-    expire = datetime.now(UTC) + timedelta(
-        minutes=expiration_time,
-    )
-
-    payload = {
-        "sub": str(user_id),
-        "type": token_type,
-        "exp": expire,
-    }
-
-    return jwt.encode(
-        payload,
-        config.JWT_SECRET,
-        algorithm=config.JWT_ALGORITHM,
-    )

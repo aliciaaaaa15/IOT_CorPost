@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.handlers import register_exception_handlers
 from app.database import get_db
-from app.routers import auth, readings, stats
+from app.routers import auth, readings, stats, user
 
 VERSION = "0.1.0"
 
@@ -15,6 +15,7 @@ register_exception_handlers(app)
 app.include_router(auth.router)
 app.include_router(readings.router)
 app.include_router(stats.router)
+app.include_router(user.router)
 
 
 @app.get("/health")
