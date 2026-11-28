@@ -2,7 +2,7 @@ import pytest
 
 from app.core.exceptions import ValidationException
 from app.validation.validators import (
-    contains_control_characters,
+    _contains_control_characters,
     validate_device_id,
     validate_email,
     validate_password,
@@ -88,7 +88,7 @@ class TestDeviceId:
 
 
 def test_control_character_detection():
-    assert contains_control_characters("a\nb")
-    assert contains_control_characters("a\x7fb")
-    assert contains_control_characters("a\x85b")
-    assert not contains_control_characters("abc áñ")
+    assert _contains_control_characters("a\nb")
+    assert _contains_control_characters("a\x7fb")
+    assert _contains_control_characters("a\x85b")
+    assert not _contains_control_characters("abc áñ")

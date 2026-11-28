@@ -25,6 +25,20 @@ from app.main import app
 from tests import helpers
 
 
+@pytest.fixture(autouse=True)
+def sqlite_compatible_inserts(monkeypatch):
+    """Repositories that use `sqlalchemy.dialects.postgresql.insert` (ON CONFLICT DO NOTHING)
+    cannot compile on SQLite. SQLite's insert has the same API, so swap it in for the tests.
+    Add the module name here when a new repository does the same."""
+    import importlib
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+    for name in ("app.repositories.reading",):
+        module = importlib.import_module(name)
+        if hasattr(module, "insert"):
+            monkeypatch.setattr(module, "insert", sqlite_insert)
+
+
 @pytest.fixture()
 def engine():
     """Fresh in-memory database per test."""
@@ -91,3 +105,14 @@ def tokens(client, registered_user):
 @pytest.fixture()
 def auth_headers(tokens):
     return helpers.bearer(tokens["access_token"])
+
+
+@pytest.fixture()
+def device_user(db):
+    """A user (seeded in the DB) with a linked device."""
+    return helpers.make_user(db, device_id=helpers.VALID_DEVICE_ID)
+
+
+@pytest.fixture()
+def device_headers(device_user):
+    return helpers.headers_for(device_user)
