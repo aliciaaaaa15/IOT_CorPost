@@ -18,7 +18,8 @@ from app.validation.rules import (
     ANGLE_RULES,
     TIMESTAMP_RULES,
     TIMESTAMP_FUTURE_TOLERANCE_S,
-    DATETIME_RULES
+    DATETIME_RULES,
+    DEVICE_ID_RULES,
 )
 
 
@@ -285,3 +286,12 @@ def validate_datetime_range(date_from: datetime, date_to: datetime) -> tuple[dat
         ) 
 
     return date_from_valid, date_to_valid
+
+
+def validate_device_id(device_id: str) -> str:
+    return _validate_text(
+        value=device_id,
+        **DEVICE_ID_RULES,
+    )
+
+

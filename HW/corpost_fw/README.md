@@ -483,6 +483,9 @@ UUID base, generado al azar: `bd5fXXXX-319b-420e-ae78-678d1c7cf46d`.
 | **Reading** | `bd5f0002-319b-420e-ae78-678d1c7cf46d` | Notify | CCCD: lectura/escritura autenticada | Paquete de 24 B (8.5) |
 | **Command** | `bd5f0003-319b-420e-ae78-678d1c7cf46d` | Write | Escritura autenticada | Opcode (1 B) + parámetro (0-2 B) |
 | **Time** | `bd5f0004-319b-420e-ae78-678d1c7cf46d` | Write | Escritura autenticada | uint32 LE, segundos UTC desde 1970 |
+| **Device ID** | `bd5f0005-319b-420e-ae78-678d1c7cf46d` | Read | Lectura autenticada | 16 caracteres ASCII hex en mayúsculas (8 B) |
+
+**Device ID:** es el identificador único de fábrica del chip (`FICR->DEVICEID`, 64 bits), leído con `hwinfo_get_device_id()` (`CONFIG_HWINFO=y`). Es el mismo desde cualquier móvil. La app lo lee tras emparejar y lo registra en el backend con `PATCH /me {"device_id": "..."}`; el backend lo valida (`^[0-9A-F]{16}$`) y es único por usuario. También se imprime por RTT al arrancar (`BLE: device ID = ...`).
 
 Cada característica tiene además un descriptor **CUD** con su nombre, para que nRF Connect lo muestre. Es público porque no contiene datos.
 

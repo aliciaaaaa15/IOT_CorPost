@@ -39,7 +39,18 @@ def validation_exception_handler(request: Request, exc: RequestValidationError):
     return error(status.HTTP_422_UNPROCESSABLE_CONTENT, ResponseCode.VALIDATION_ERROR, message)
 
 
+def unhandled_exception_handler(request: Request, exc: Exception):
+    """Any uncaught error: generic 500 in our format, without leaking internals.
+    Starlette still re-raises it after sending this response, so the server logs the traceback."""
+    return error(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        ResponseCode.INTERNAL_ERROR,
+        "Internal server error.",
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppException, app_exception_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(Exception, unhandled_exception_handler)
