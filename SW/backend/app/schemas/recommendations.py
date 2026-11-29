@@ -1,5 +1,3 @@
-import json
-
 from pydantic import BaseModel
 
 class Statement(BaseModel):
@@ -26,11 +24,8 @@ class DailyRecommendationsResponse(BaseModel):
 class QuestionnaireStatement(BaseModel):
     questions: list[Statement]
 
-# POST /recommendations/weekly
-class WeeklyReportAcceptedResponse(BaseModel):
-    report_id: str
-
-# GET /recommendations/weekly/{report_id}
+# POST /recommendations/weekly (status is "pending", report is not ready yet)
+# GET /recommendations/weekly
 class WeeklyReportResponse(BaseModel):
-    status: int
-    report: json
+    status: str  # pending | ready | failed
+    report: dict | None = None

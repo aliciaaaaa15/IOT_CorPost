@@ -1,42 +1,41 @@
+from datetime import datetime
+
 from sqlalchemy.orm import Session
 
-from app.core.response_codes import ResponseCode
-from app.core.exceptions import ConflictException
-
+from app.validation.preconditions import validate_device_linked
 from app.validation.validators import validate_datetime_range
 
 from app.repositories import reading as readings_repository
 
 
-from app.schemas.stats import StatsInput
+from app.schemas.stats import GroupByCriteria, StatsInput
 from app.models.user import User
 
-def calculate_user_stats(
-    stats_criteria: StatsInput,
+def compute_insights(
     db: Session,
-    current_user: User
+    current_user: User,
+    date_from: datetime,
+    date_to: datetime,
+    group_by: GroupByCriteria,
 ):
-    # validate user has a device associated
-    if current_user.device_id is None:
-        raise ConflictException(
-            ResponseCode.DEVICE_NOT_LINKED,
-            "User has no device linked.",
-        )
+    """Aggregate the user's readings over an already-validated range.
 
-    # validate data range
-    date_from, date_to = validate_datetime_range(stats_criteria.date_from, stats_criteria.date_to)
+    Shared by GET /stats and the recommendations (daily, questionnaire and
+    weekly report), so they all see the most recent data.
+    """
+    device_id = validate_device_linked(current_user)
 
     # aggregate readings
     rows = readings_repository.aggregate_readings(
-        db, 
-        current_user.device_id, 
-        date_from, 
+        db,
+        device_id,
+        date_from,
         date_to,
-        stats_criteria.group_by.value
+        group_by.value,
     )
 
     return {
-        "group_by": stats_criteria.group_by,
+        "group_by": group_by,
         "series": [
             {
                 **r._asdict(),
@@ -45,4 +44,15 @@ def calculate_user_stats(
             for r in rows
         ],
     }
+
+
+def calculate_user_stats(
+    stats_criteria: StatsInput,
+    db: Session,
+    current_user: User
+):
+    # validate data range
+    date_from, date_to = validate_datetime_range(stats_criteria.date_from, stats_criteria.date_to)
+
+    return compute_insights(db, current_user, date_from, date_to, stats_criteria.group_by)
 

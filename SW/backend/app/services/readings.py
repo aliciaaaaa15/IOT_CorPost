@@ -2,9 +2,7 @@ from datetime import datetime, UTC
 
 from sqlalchemy.orm import Session
 
-from app.core.response_codes import ResponseCode
-from app.core.exceptions import ConflictException
-
+from app.validation.preconditions import validate_device_linked
 from app.validation.validators import validate_batch, validate_datetime_range
 
 from app.repositories import reading as readings_repository
@@ -23,12 +21,7 @@ def store_batch(
     db: Session,
     current_user: User
 ):
-    # validate user has a device associated
-    if current_user.device_id is None:
-        raise ConflictException(
-            ResponseCode.DEVICE_NOT_LINKED,
-            "User has no device linked.",
-        )
+    device_id = validate_device_linked(current_user)
 
     # validate batch data
     valid_batch_readings, invalid_batch_readings = validate_batch(batch)
@@ -38,7 +31,7 @@ def store_batch(
     rows = [
         {
             **r.model_dump(),
-            "device_id": current_user.device_id,
+            "device_id": device_id,
             "timestamp": datetime.fromtimestamp(r.timestamp, tz=UTC),
         }
         for r in valid_batch_readings
@@ -62,12 +55,7 @@ def load_readings(
     current_user: User,
     data: ReadingsLoadInput,
 ):
-    # validate user has a device associated
-    if current_user.device_id is None:
-        raise ConflictException(
-            ResponseCode.DEVICE_NOT_LINKED,
-            "User has no device linked.",
-        )
+    device_id = validate_device_linked(current_user)
 
     # validate data range selected
     date_from, date_to = validate_datetime_range(
@@ -78,7 +66,7 @@ def load_readings(
     # load readings from db
     readings, next_cursor = readings_repository.load_readings(
         db,
-        current_user.device_id,
+        device_id,
         date_from,
         date_to,
         MAX_LOADED_READINGS_PER_REQUEST

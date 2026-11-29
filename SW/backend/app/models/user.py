@@ -27,6 +27,6 @@ class User(Base):
     device_id: Mapped[str | None] = mapped_column(String(32), unique=True)
 
     # Deleting a user also deletes their reports
-    weekly_reports: Mapped[list["WeeklyReport"]] = relationship(
+    weekly_report: Mapped["WeeklyReport"] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
