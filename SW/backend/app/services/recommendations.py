@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy.orm import Session
 
 from app.core.date_ranges import weekly_dates, weekly_range
@@ -5,13 +7,11 @@ from app.core.exceptions import ConflictException, NotFoundException
 from app.core.response_codes import ResponseCode
 from app.validation.preconditions import validate_premium, validate_data_consent
 from app.services.stats import compute_insights
+from app.services import questionnaire
 from app.repositories import report as report_repository
 
 from app.schemas.stats import GroupByCriteria
-from app.schemas.recommendations import (
-    QuestionnaireAnswer,
-    QuestionnaireStatement,
-)
+from app.schemas.recommendations import QuestionnaireAnswer
 from app.models.user import User
 
 
@@ -36,14 +36,10 @@ def get_questionnaire_statements(
                 message="Weekly report already generated."
             )
 
-    # generate weekly insights
-    date_from, date_to = weekly_range()
-    insights = compute_insights(db, current_user, date_from, date_to, GroupByCriteria.WEEK)
+    # generate the questions that fit this week's insights
+    metrics = _compute_weekly_metrics(db, current_user)
 
-    # generate questionnarie
-
-    pass
-
+    return {"questions": questionnaire.build_questionnaire(metrics, week_start)}
 
 
 def generate_weekly_report(
@@ -68,15 +64,16 @@ def generate_weekly_report(
                 code=ResponseCode.WEEKLY_REPORT_ALREADY_GENERATED,
                 message="Weekly report already generated."
             )
-        # if this reports generation failed, delete and allow another to be created    
+
+    # weekly insights; also validates the answers before anything is deleted
+    metrics = _compute_weekly_metrics(db, current_user)
+    answers = questionnaire.render_answers(data, metrics)
+
+    # if the previous report is from an older week or its generation failed, delete it
+    if report:
         report_repository.delete(db, report)
 
-    # generate weekly insights
-    date_from, date_to = weekly_range()
-    insights = compute_insights(db, current_user, date_from, date_to, GroupByCriteria.WEEK)
-
-
-    # generate new report using the questionnaire and insights data
+    # generate new report using the answers and the metrics (insights)
 
     pass
 
@@ -100,3 +97,14 @@ def get_weekly_report(
         )
 
     return {"status": report.status, "report": report.report_content}
+
+
+def _compute_weekly_metrics(db: Session, current_user: User) -> questionnaire.WeeklyMetrics:
+    """Insights of this week (hourly) and of the previous one, as questionnaire metrics."""
+    date_from, date_to = weekly_range()
+    prev_from, prev_to = weekly_range(datetime.now(timezone.utc) - timedelta(days=7))
+
+    current = compute_insights(db, current_user, date_from, date_to, GroupByCriteria.HOUR)
+    previous = compute_insights(db, current_user, prev_from, prev_to, GroupByCriteria.HOUR)
+
+    return questionnaire.compute_weekly_metrics(current["series"], previous["series"])

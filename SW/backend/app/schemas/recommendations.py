@@ -1,17 +1,37 @@
-from pydantic import BaseModel
+from enum import Enum
 
-class Statement(BaseModel):
+from pydantic import BaseModel, Field
+
+MAX_FREE_TEXT_LENGTH = 500
+
+
+class QuestionType(str, Enum):
+    CHOICE = "choice"
+    TEXT = "text"
+
+
+class Option(BaseModel):
     id: str
-    question_statement: str
+    text: str
 
-class Answer(Statement):
-    question_answer: str
+
+class Question(BaseModel):
+    id: str
+    text: str
+    type: QuestionType
+    options: list[Option] = []  # empty for free-text questions
+
+
+class Answer(BaseModel):
+    question_id: str
+    option_id: str | None = None  # choice questions
+    text: str | None = Field(default=None, max_length=MAX_FREE_TEXT_LENGTH)  # free-text question
 
 
 # --- INPUT SCHEMAS ---
 # POST /recommendations/weekly
 class QuestionnaireAnswer(BaseModel):
-    questions: list[Answer]
+    answers: list[Answer]
 
 
 # --- OUTPUT SCHEMAS ---
@@ -20,9 +40,9 @@ class DailyRecommendationsResponse(BaseModel):
     # TODO
     pass
 
-# GET /recommendations/weekly/questionnaire	
+# GET /recommendations/weekly/questionnaire
 class QuestionnaireStatement(BaseModel):
-    questions: list[Statement]
+    questions: list[Question]
 
 # POST /recommendations/weekly (status is "pending", report is not ready yet)
 # GET /recommendations/weekly
