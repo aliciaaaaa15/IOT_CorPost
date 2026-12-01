@@ -100,11 +100,13 @@ def get_weekly_report(
 
 
 def _compute_weekly_metrics(db: Session, current_user: User) -> questionnaire.WeeklyMetrics:
-    """Insights of this week (hourly) and of the previous one, as questionnaire metrics."""
+    """Insights of this week (hourly) and of the previous one (weekly), as questionnaire metrics."""
     date_from, date_to = weekly_range()
     prev_from, prev_to = weekly_range(datetime.now(timezone.utc) - timedelta(days=7))
 
-    current = compute_insights(db, current_user, date_from, date_to, GroupByCriteria.HOUR)
-    previous = compute_insights(db, current_user, prev_from, prev_to, GroupByCriteria.HOUR)
+    # the current week is hourly (slots and weekdays); the previous one only needs its
+    # totals, so a single weekly bucket is enough
+    current = compute_insights(db, current_user, date_from, date_to, GroupByCriteria.HOUR, with_previous=False)
+    previous = compute_insights(db, current_user, prev_from, prev_to, GroupByCriteria.WEEK, with_previous=False)
 
     return questionnaire.compute_weekly_metrics(current["series"], previous["series"])
