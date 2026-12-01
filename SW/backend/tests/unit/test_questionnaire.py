@@ -82,6 +82,8 @@ class TestMetrics:
 
         assert m.worst_weekday == "Wednesday"
         assert m.worst_weekday_pct == pytest.approx(0.125)
+        assert m.best_weekday == "Monday"
+        assert m.best_weekday_pct == pytest.approx(1.0)
 
     def test_buckets_with_too_few_valid_readings_are_ignored(self):
         m = q.compute_weekly_metrics([point(15, good=0, bad=q.MIN_VALID_READINGS - 1)])

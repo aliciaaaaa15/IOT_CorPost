@@ -13,3 +13,14 @@ def get_weekly_report(db: Session, user: User) -> WeeklyReport | None:
 def delete(db: Session, report: WeeklyReport) -> None:
     db.delete(report)
     db.commit()
+
+
+def create(db: Session, report: WeeklyReport) -> WeeklyReport:
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return report
+
+
+def save(db: Session, report: WeeklyReport) -> None:
+    db.commit()

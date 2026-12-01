@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi import BackgroundTasks
 
 from app.core.date_ranges import weekly_range
 from app.core.exceptions import (
@@ -104,6 +105,6 @@ class TestGenerateValidatesAnswers:
         bad = QuestionnaireAnswer(answers=[Answer(question_id="nope", option_id="x")])
 
         with pytest.raises(ValidationException):
-            service.generate_weekly_report(bad, db, premium_user)
+            service.generate_weekly_report(bad, BackgroundTasks(), db, premium_user)
 
         assert db.query(WeeklyReport).count() == 1

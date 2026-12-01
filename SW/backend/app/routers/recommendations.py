@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -41,10 +41,11 @@ def get_questionnaire_statements(
 )
 def generate_weekly_report(
     data: QuestionnaireAnswer,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    return recommendations_service.generate_weekly_report(data, db, current_user)
+    return recommendations_service.generate_weekly_report(data, background_tasks, db, current_user)
 
 
 @router.get("/weekly", response_model=WeeklyReportResponse)

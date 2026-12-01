@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.core.date_ranges import weekly_dates, weekly_range
@@ -7,11 +8,12 @@ from app.core.exceptions import ConflictException, NotFoundException
 from app.core.response_codes import ResponseCode
 from app.validation.preconditions import validate_premium, validate_data_consent
 from app.services.stats import compute_insights
-from app.services import questionnaire
+from app.services import questionnaire, weekly_report
 from app.repositories import report as report_repository
 
 from app.schemas.stats import GroupByCriteria
 from app.schemas.recommendations import QuestionnaireAnswer
+from app.models.report import WeeklyReport
 from app.models.user import User
 
 
@@ -44,6 +46,7 @@ def get_questionnaire_statements(
 
 def generate_weekly_report(
     data: QuestionnaireAnswer,
+    background_tasks: BackgroundTasks,
     db: Session,
     current_user: User
 ):
@@ -73,9 +76,18 @@ def generate_weekly_report(
     if report:
         report_repository.delete(db, report)
 
-    # generate new report using the answers and the metrics (insights)
+    # the report is created as pending and the LLM is called after the response is sent
+    new_report = report_repository.create(db, WeeklyReport(
+        user_id=current_user.id,
+        status="pending",
+        week_start=week_start,
+        week_end=week_end,
+        created_at=datetime.now(timezone.utc),
+    ))
+    llm_input = weekly_report.build_llm_input(metrics, answers, week_start, week_end)
+    background_tasks.add_task(weekly_report.run_report_job, new_report.id, llm_input)
 
-    pass
+    return {"status": new_report.status, "report": None}
 
 
 

@@ -10,6 +10,8 @@ the LLM gets information that the insights alone do not contain.
 Thresholds and the question bank are plain constants so they are easy to tune.
 """
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from enum import Enum
@@ -55,6 +57,8 @@ class WeeklyMetrics:
     worst_weekday: str | None
     worst_weekday_pct: float | None
     previous_good_pct: float | None     # same metric for the previous week
+    best_weekday: str | None = None
+    best_weekday_pct: float | None = None
 
 
 def _as_utc(value) -> datetime:
@@ -65,8 +69,8 @@ def _as_utc(value) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def _worst(buckets: dict) -> tuple[str | None, float | None]:
-    """Bucket with the lowest good % among those with enough valid readings."""
+def _extreme(buckets: dict, pick=min) -> tuple[str | None, float | None]:
+    """Bucket with the lowest (`min`) or highest (`max`) good % among those with enough valid readings."""
     candidates = {
         key: good / valid
         for key, (good, valid) in buckets.items()
@@ -74,7 +78,7 @@ def _worst(buckets: dict) -> tuple[str | None, float | None]:
     }
     if not candidates:
         return None, None
-    key = min(candidates, key=candidates.get)
+    key = pick(candidates, key=candidates.get)
     return key, candidates[key]
 
 
@@ -95,8 +99,9 @@ def compute_weekly_metrics(series: list[dict], previous_series: list[dict] | Non
             acc[0] += point["good_readings"]
             acc[1] += point["valid_readings"]
 
-    worst_slot, worst_slot_pct = _worst(slots)
-    worst_weekday, worst_weekday_pct = _worst(weekdays)
+    worst_slot, worst_slot_pct = _extreme(slots)
+    worst_weekday, worst_weekday_pct = _extreme(weekdays)
+    best_weekday, best_weekday_pct = _extreme(weekdays, max)
 
     previous_good_pct = None
     if previous_series:
@@ -115,6 +120,8 @@ def compute_weekly_metrics(series: list[dict], previous_series: list[dict] | Non
         worst_weekday=worst_weekday,
         worst_weekday_pct=worst_weekday_pct,
         previous_good_pct=previous_good_pct,
+        best_weekday=best_weekday,
+        best_weekday_pct=best_weekday_pct,
     )
 
 
@@ -370,6 +377,16 @@ def _invalid(message: str):
     raise ValidationException(ResponseCode.QUESTIONNAIRE_ANSWER_INVALID, message)
 
 
+# Control and format characters (zero-width, bidi overrides, ...) have no place in a short note
+_INVISIBLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+
+
+def clean_free_text(text: str | None) -> str:
+    """Normalise the free-text answer: NFKC, no invisible characters, single spaces."""
+    text = unicodedata.normalize("NFKC", text or "")
+    return " ".join(_INVISIBLE.sub(" ", text).split())
+
+
 def render_answers(data: QuestionnaireAnswer, metrics: WeeklyMetrics) -> list[dict]:
     """Validate the answers and turn them into {question, answer} texts for the LLM.
 
@@ -388,7 +405,7 @@ def render_answers(data: QuestionnaireAnswer, metrics: WeeklyMetrics) -> list[di
         seen.add(answer.question_id)
 
         if answer.question_id == FREE_TEXT_ID:
-            text = (answer.text or "").strip()
+            text = clean_free_text(answer.text)
             if answer.option_id is not None or not text:
                 _invalid("The free-text question needs a non-empty text and no option.")
             rendered.append({"question": FREE_TEXT_TEXT, "answer": text})
