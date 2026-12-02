@@ -37,10 +37,7 @@ def update_profile(
     return user_service.update_profile(db, current_user, data)
 
 
-@router.put("/device", 
-    status_code=status.HTTP_200_OK, 
-    response_model=UserDataResponse
-)
+@router.put("/device", response_model=UserDataResponse)
 def link_device(
     device_data: DeviceDataInput,
     db: Session = Depends(get_db),

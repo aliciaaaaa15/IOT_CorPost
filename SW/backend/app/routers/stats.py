@@ -15,11 +15,7 @@ router = APIRouter(
 )
 
 
-@router.get(
-    "",
-    status_code=status.HTTP_200_OK,
-    response_model=StatsResponse,
-)
+@router.get("", response_model=StatsResponse)
 def calculate_stats(
     stats_criteria: StatsInput = Depends(),  # query params
     db: Session = Depends(get_db),

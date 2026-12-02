@@ -7,7 +7,7 @@ from jose import jwt
 from app.core import config
 from app.models.reading import Reading
 from app.models.user import User
-from app.models.weekly_report import WeeklyReport
+from app.models.report import WeeklyReport
 from tests.helpers import (
     OTHER_DEVICE_ID, VALID_DEVICE_ID, add_reading, bearer, error_code, login, make_user_headers,
 )
