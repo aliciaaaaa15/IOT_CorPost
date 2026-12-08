@@ -48,11 +48,6 @@ class QuestionnaireAnswer(BaseModel):
 
 
 # --- OUTPUT SCHEMAS ---
-# GET /recommendations/daily
-class DailyRecommendationsResponse(BaseModel):
-    # TODO
-    pass
-
 # GET /recommendations/weekly/questionnaire
 class QuestionnaireStatement(BaseModel):
     questions: list[Question]
@@ -62,4 +57,3 @@ class QuestionnaireStatement(BaseModel):
 class WeeklyReportResponse(BaseModel):
     status: str  # pending | ready | failed
     report: dict | None = None
-
