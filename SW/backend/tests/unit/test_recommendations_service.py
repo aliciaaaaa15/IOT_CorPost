@@ -108,3 +108,53 @@ class TestGenerateValidatesAnswers:
             service.generate_weekly_report(bad, BackgroundTasks(), db, premium_user)
 
         assert db.query(WeeklyReport).count() == 1
+
+
+class TestAbandonedPendingReport:
+    """A report pending for too long (server restarted mid-job) counts as failed."""
+
+    def add_pending(self, db, user, age):
+        week_start, week_end = service.weekly_dates()
+        report = WeeklyReport(
+            user_id=user.id, status="pending", week_start=week_start, week_end=week_end,
+            created_at=datetime.now(timezone.utc) - age,
+        )
+        db.add(report)
+        db.commit()
+        return report
+
+    def test_recent_pending_report_still_blocks(self, db, premium_user):
+        self.add_pending(db, premium_user, timedelta(minutes=1))
+
+        with pytest.raises(ConflictException):
+            service.get_questionnaire_statements(db, premium_user)
+        with pytest.raises(ConflictException):
+            service.generate_weekly_report(
+                QuestionnaireAnswer(answers=[Answer(question_id="next_goal", option_id="breaks")]),
+                BackgroundTasks(), db, premium_user,
+            )
+
+    def test_abandoned_pending_report_does_not_block(self, db, premium_user):
+        self.add_pending(db, premium_user, service.PENDING_TIMEOUT + timedelta(minutes=1))
+
+        questions = service.get_questionnaire_statements(db, premium_user)["questions"]
+        tasks = BackgroundTasks()
+        result = service.generate_weekly_report(
+            QuestionnaireAnswer(answers=[Answer(question_id="next_goal", option_id="breaks")]),
+            tasks, db, premium_user,
+        )
+
+        assert questions[-1]["id"] == "anything_else"
+        assert result["status"] == "pending"
+        assert len(tasks.tasks) == 1
+        assert db.query(WeeklyReport).count() == 1  # the abandoned one was replaced
+
+    def test_get_reports_abandoned_pending_as_failed(self, db, premium_user):
+        self.add_pending(db, premium_user, service.PENDING_TIMEOUT + timedelta(minutes=1))
+
+        assert service.get_weekly_report(db, premium_user)["status"] == "failed"
+
+    def test_get_keeps_recent_pending_as_pending(self, db, premium_user):
+        self.add_pending(db, premium_user, timedelta(minutes=1))
+
+        assert service.get_weekly_report(db, premium_user)["status"] == "pending"

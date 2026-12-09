@@ -68,13 +68,3 @@ def get_weekly_report(
     current_user: User = Depends(get_current_user)
 ):
     return recommendations_service.get_weekly_report(db, current_user)
-
-
-# declared after /weekly/questionnaire so that "questionnaire" is not taken as a report_id
-@router.get("/weekly/{report_id}", response_model=WeeklyReportResponse)
-def get_weekly_report_by_id(
-    report_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    return recommendations_service.get_weekly_report_by_id(report_id, db, current_user)
