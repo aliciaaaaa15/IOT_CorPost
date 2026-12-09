@@ -21,6 +21,21 @@ DAILY_WINDOW = timedelta(hours=24)
 GOOD_PCT_HIGH = 0.8     # >= 80% good posture
 GOOD_PCT_MEDIUM = 0.5   # >= 50%
 
+# A report pending for longer than this is considered abandoned (the server restarted or
+# died while the LLM was working): it counts as failed, so the user can generate it again
+PENDING_TIMEOUT = timedelta(minutes=5)
+
+
+def _effective_status(report: WeeklyReport) -> str:
+    """The stored status, except that an abandoned `pending` report is reported as `failed`."""
+    if report.status == "pending":
+        created = report.created_at
+        if created.tzinfo is None:  # SQLite (tests) does not keep the time zone
+            created = created.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - created > PENDING_TIMEOUT:
+            return "failed"
+    return report.status
+
 
 def get_daily_recommendations(
     db: Session,
@@ -86,7 +101,7 @@ def get_questionnaire_statements(
     report = report_repository.get_weekly_report(db, current_user)
 
     if report:
-        if report.week_start == week_start and report.status != "failed":
+        if report.week_start == week_start and _effective_status(report) != "failed":
             raise ConflictException(
                 code=ResponseCode.WEEKLY_REPORT_ALREADY_GENERATED,
                 message="Weekly report already generated."
@@ -116,7 +131,7 @@ def generate_weekly_report(
 
     if report:
         # if report for this week has been generated or is being generated raise conflict
-        if report.week_start == week_start and report.status != "failed":
+        if report.week_start == week_start and _effective_status(report) != "failed":
             raise ConflictException(
                 code=ResponseCode.WEEKLY_REPORT_ALREADY_GENERATED,
                 message="Weekly report already generated."
@@ -162,30 +177,7 @@ def get_weekly_report(
             message="No weekly report for the current week.",
         )
 
-    return {"status": report.status, "report": report.report_content}
-
-
-def get_weekly_report_by_id(
-    report_id: str,
-    db: Session,
-    current_user: User
-):
-    # validate user can do the requested action
-    validate_premium(current_user)
-
-    week_start, _ = weekly_dates()
-
-    # a user has at most one report, so only the user's own report can match the id
-    report = report_repository.get_weekly_report(db, current_user)
-
-    # unknown id, someone else's report or a report from a previous week: not found
-    if report is None or report.id != report_id or report.week_start < week_start:
-        raise NotFoundException(
-            code=ResponseCode.WEEKLY_REPORT_NOT_FOUND,
-            message="No weekly report for the current week.",
-        )
-
-    return {"status": report.status, "report": report.report_content}
+    return {"status": _effective_status(report), "report": report.report_content}
 
 
 def _compute_weekly_metrics(db: Session, current_user: User) -> questionnaire.WeeklyMetrics:
