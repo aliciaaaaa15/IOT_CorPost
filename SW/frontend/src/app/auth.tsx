@@ -17,11 +17,11 @@ export default function AuthRoute() {
       onBackPress={() => router.back()}
       onLoginSuccess={(email) => {
         console.log('Login successful:', email);
-        router.replace('/dashboard');
+        router.replace('/(tabs)/dashboard');
       }}
       onRegisterSuccess={(name, email) => {
         console.log('Registration successful:', name, email);
-        router.replace('/setup-ble');
+        router.replace('/select-plan');
       }}
     />
   );

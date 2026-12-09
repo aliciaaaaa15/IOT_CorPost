@@ -5,6 +5,6 @@ import { GuidedSetupScreen } from '@/screens/GuidedSetupScreen';
 export default function SetupBleRoute() {
   const router = useRouter();
   return (
-  <GuidedSetupScreen onFinish={() => router.replace('/dashboard')} />
+  <GuidedSetupScreen onFinish={() => router.replace('/(tabs)/dashboard')} />
 );
 }

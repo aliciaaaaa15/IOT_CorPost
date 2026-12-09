@@ -2,8 +2,8 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { FormInput } from '@/components/ui/formInput';
-import { FormLabel } from '@/components/ui/formLabel';
+import { FormInput } from '@/components/ui/FormInput';
+import { FormLabel } from '@/components/ui/FormLabel';
 import { useRegisterForm } from '@/hooks/useRegisterForm';
 import { PasswordLevel } from '@/validators/authValidators';
 

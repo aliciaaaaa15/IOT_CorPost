@@ -10,22 +10,19 @@ interface WelcomeScreenProps {
 
 const features = [
   {
-    icon: "bluetooth" as const,
-    title: "50 Hz Bluetooth Sync",
-    detail: "Real time posture tracking with low power BLE.",
-    badge: "50 Hz",
+    icon: "attach" as const,
+    title: "Clip & Forget",
+    detail: "Lightweight, adhesive-free design that attaches to any collar (or optional under-shirt harness)..",
   },
   {
-    icon: "pulse" as const,
-    title: "Posture monitoring",
-    detail: "Understand your posture and build better habits.",
-    badge: "Live",
+    icon: "walk" as const,
+    title: "Smart Movement Awareness",
+    detail: "Knows when you are walking or stretching so it never buzzes by mistake.",
   },
   {
-    icon: "notifications-outline" as const,
-    title: "Gentle reminders",
-    detail: "Get a discreet nudge when your posture shifts.",
-    badge: "Smart",
+    icon: "battery-charging" as const,
+    title: "Up to 3 Weeks of Battery",
+    detail: "Charge via USB-C and focus on your day without daily charging anxiety.",
   },
 ];
 
@@ -47,12 +44,11 @@ export function WelcomeScreen({
         </View>
 
         <View className="mt-7 mb-5 items-center">
-          <Text className="text-center text-[25px] font-extrabold leading-[31px] text-[#102B61]">
-            Better posture, every day
+          <Text className="text-center text-4xl font-extrabold leading-[31px] text-[#102B61]">
+            Better Posture, Effortlessly.
           </Text>
-          <Text className="mt-2 max-w-[330px] text-center text-[13px] leading-5 text-[#52627D]">
-            Your wearable companion for real time posture insights and healthier
-            habits.
+          <Text className="mt-2 max-w-[330px] text-center text-base leading-5 text-[#52627D]">
+            Your discreet daily companion for pain-free study and work sessions. No sticky adhesives, no bulky straps—just gentle, silent reminders.
           </Text>
         </View>
 
@@ -106,17 +102,12 @@ function FeatureCard({ icon, title, detail, badge }: FeatureCardProps) {
   return (
     <View className="rounded-2xl border border-[#E1E5EF] bg-white p-3 shadow-sm">
       <View className="mb-1.5 flex-row items-center">
-        <View className="mr-2.5 h-8 w-8 items-center justify-center rounded-lg bg-[#EEF3FF]">
-          <Ionicons name={icon} size={17} color="#1554C0" />
+        <View className="mr-2.5 h-10 w-10 items-center justify-center rounded-lg bg-[#EEF3FF]">
+          <Ionicons name={icon} size={22} color="#1554C0" />
         </View>
-        <Text className="flex-1 text-xs font-bold text-[#152D5B]">{title}</Text>
-        <View className="rounded-full bg-[#EEF3FF] px-2 py-1">
-          <Text className="text-[9px] font-semibold text-[#23458F]">
-            {badge}
-          </Text>
-        </View>
+        <Text className="flex-1 text-base font-bold text-[#152D5B]">{title}</Text>
       </View>
-      <Text className="text-[11px] leading-4 text-[#52627D]">{detail}</Text>
+      <Text className="pl-12 text-sm leading-4 text-[#52627D]">{detail}</Text>
     </View>
   );
 }
