@@ -19,6 +19,7 @@ app.include_router(stats.router)
 app.include_router(user.router)
 
 
+
 @app.get("/health")
 def health():
     """The API is alive (it does not touch the database)."""

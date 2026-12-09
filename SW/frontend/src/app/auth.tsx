@@ -21,7 +21,7 @@ export default function AuthRoute() {
       }}
       onRegisterSuccess={(name, email) => {
         console.log('Registration successful:', name, email);
-        router.replace('/dashboard');
+        router.replace('/setup-ble');
       }}
     />
   );

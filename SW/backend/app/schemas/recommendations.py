@@ -1,8 +1,21 @@
+
+from pydantic import BaseModel
 from enum import Enum
 
 from pydantic import BaseModel, Field
 
 MAX_FREE_TEXT_LENGTH = 500
+class Recommendation(BaseModel):
+    """A single recommendation. `code` identifies it (so the app can translate it)."""
+    code: str
+    message: str
+
+
+# --- RESPONSE SCHEMA ---
+# GET /recommendations/daily
+class DailyRecommendationsResponse(BaseModel):
+    recommendations: list[Recommendation]
+
 
 
 class QuestionType(str, Enum):
@@ -35,11 +48,6 @@ class QuestionnaireAnswer(BaseModel):
 
 
 # --- OUTPUT SCHEMAS ---
-# GET /recommendations/daily
-class DailyRecommendationsResponse(BaseModel):
-    # TODO
-    pass
-
 # GET /recommendations/weekly/questionnaire
 class QuestionnaireStatement(BaseModel):
     questions: list[Question]
