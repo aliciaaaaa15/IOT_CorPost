@@ -130,8 +130,66 @@ class TestAggregation:
         assert set(body) == {"group_by", "series"}
         assert set(body["series"][0]) == {
             "start", "total_readings", "valid_readings", "good_readings", "bad_readings",
-            "invalid_readings", "good_pct", "avg_angle_deg", "max_angle_deg",
+            "invalid_readings", "good_pct", "previous_good_pct", "good_pct_change",
+            "avg_angle_deg", "max_angle_deg",
         }
+
+
+# --------------------------------------------------------------------- comparison with previous bucket
+
+class TestPreviousBucket:
+    def day(self, db, d, good, bad):
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 3, d, 10, i) for i in range(good)], status=0, angle_deg=10.0)
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 3, d, 11, i) for i in range(bad)], status=1, angle_deg=30.0)
+
+    def test_compares_with_the_day_before(self, client, db, device_user, device_headers):
+        self.day(db, 2, good=5, bad=5)    # 50 %
+        self.day(db, 3, good=8, bad=2)    # 80 %
+        first, second = get_stats(client, device_headers, "day").json()["series"]
+        assert first["previous_good_pct"] is None and first["good_pct_change"] is None
+        assert second["previous_good_pct"] == pytest.approx(0.5)
+        assert second["good_pct_change"] == pytest.approx(0.3)
+
+    def test_first_point_uses_the_bucket_before_the_range(self, client, db, device_user, device_headers):
+        self.day(db, 2, good=5, bad=5)    # 50 %, outside the range
+        self.day(db, 3, good=3, bad=7)    # 30 %
+        series = get_stats(client, device_headers, "day", "2026-03-03T00:00:00Z", "2026-03-03T23:59:59Z").json()["series"]
+        assert len(series) == 1
+        assert series[0]["previous_good_pct"] == pytest.approx(0.5)
+        assert series[0]["good_pct_change"] == pytest.approx(-0.2)
+
+    def test_gap_is_not_compared_with_an_older_bucket(self, client, db, device_user, device_headers):
+        self.day(db, 2, good=5, bad=5)
+        self.day(db, 4, good=8, bad=2)    # the 3rd has no data
+        _, second = get_stats(client, device_headers, "day").json()["series"]
+        assert second["previous_good_pct"] is None and second["good_pct_change"] is None
+
+    def test_previous_bucket_without_valid_readings(self, client, db, device_user, device_headers):
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 3, 2, 9)], status=2, angle_deg=100.0)
+        self.day(db, 3, good=8, bad=2)
+        _, second = get_stats(client, device_headers, "day").json()["series"]
+        assert second["previous_good_pct"] is None and second["good_pct_change"] is None
+
+    def test_current_bucket_without_valid_readings(self, client, db, device_user, device_headers):
+        self.day(db, 2, good=5, bad=5)
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 3, 3, 9)], status=2, angle_deg=100.0)
+        _, second = get_stats(client, device_headers, "day").json()["series"]
+        assert second["good_pct"] == 0.0
+        assert second["previous_good_pct"] == pytest.approx(0.5)
+        assert second["good_pct_change"] is None
+
+    def test_month_across_the_year_boundary(self, client, db, device_user, device_headers):
+        add_readings(db, VALID_DEVICE_ID, [epoch(2025, 12, 5, 10)], status=0, angle_deg=10.0)
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 1, 5, 10), epoch(2026, 1, 5, 11)], status=1, angle_deg=30.0)
+        series = get_stats(client, device_headers, "month", "2026-01-01T00:00:00Z").json()["series"]
+        assert series[0]["previous_good_pct"] == pytest.approx(1.0)
+        assert series[0]["good_pct_change"] == pytest.approx(-1.0)
+
+    def test_week_compares_with_the_previous_week(self, client, db, device_user, device_headers):
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 3, 2, 8)], status=1, angle_deg=30.0)   # week 03-02: 0 %
+        add_readings(db, VALID_DEVICE_ID, [epoch(2026, 3, 9, 8)], status=0, angle_deg=10.0)   # week 03-09: 100 %
+        _, second = get_stats(client, device_headers, "week").json()["series"]
+        assert second["good_pct_change"] == pytest.approx(1.0)
 
 
 # --------------------------------------------------------------------- filtering
