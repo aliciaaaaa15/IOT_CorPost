@@ -31,7 +31,9 @@ def generate_json(system_prompt: str, user_content: str) -> dict:
                     {"role": "user", "content": user_content},
                 ],
                 "temperature": 0.3,
-                "max_tokens": 1000,
+                # reasoning models (gpt-oss) spend part of the budget thinking
+                "max_completion_tokens": 2048,
+                "reasoning_effort": "low",
                 "response_format": {"type": "json_object"},
             },
             timeout=config.LLM_TIMEOUT_SECONDS,
