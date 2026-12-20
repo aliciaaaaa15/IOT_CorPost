@@ -49,8 +49,7 @@ export default function TabsLayout() {
         name="dashboard"
         options={{
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="accessibility" size={size} color={color} />
-          ),
+            <Ionicons name="accessibility" size={size} color={color as string} />          ),
           tabBarLabel: ({ focused }) => <TabLabel label="Home" focused={focused} />,
         }}
       />
@@ -58,7 +57,7 @@ export default function TabsLayout() {
         name="history"
         options={{
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="analytics-outline" size={size} color={color} />
+            <Ionicons name="analytics-outline" size={size} color={color as string} />
           ),
           tabBarLabel: ({ focused }) => <TabLabel label="History" focused={focused} />,
         }}
@@ -67,7 +66,7 @@ export default function TabsLayout() {
         name="ai-coach"
         options={{
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="sparkles-outline" size={size} color={color} />
+            <Ionicons name="sparkles-outline" size={size} color={color as string} />
           ),
           tabBarLabel: ({ focused }) => <TabLabel label="AI Coach" focused={focused} />,
         }}
@@ -76,7 +75,7 @@ export default function TabsLayout() {
         name="settings"
         options={{
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="options-outline" size={size} color={color} />
+            <Ionicons name="options-outline" size={size} color={color as string} />
           ),
           tabBarLabel: ({ focused }) => <TabLabel label="Settings" focused={focused} />,
         }}

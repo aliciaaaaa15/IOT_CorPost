@@ -20,8 +20,8 @@ const STRENGTH_COLOR: Record<PasswordLevel, string> = {
 
 export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
   const {
-    fullName,
-    setFullName,
+    userName,
+    setuserName,
     email,
     setEmail,
     password,
@@ -40,8 +40,8 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
       <FormInput
         icon="person-outline"
         placeholder="Enter your full name"
-        value={fullName}
-        onChangeText={setFullName}
+        value={userName}
+        onChangeText={setuserName}
         autoCapitalize="words"
       />
 

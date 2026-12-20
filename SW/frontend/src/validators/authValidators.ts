@@ -42,12 +42,12 @@ export function validateLogin(email: string, password: string): ValidationResult
 }
 
 export function validateRegister(
-  fullName: string,
+  userName: string,
   email: string,
   password: string,
   acceptedPrivacy: boolean
 ): ValidationResult {
-  if (!fullName.trim() || !email.trim() || !password) {
+  if (!userName.trim() || !email.trim() || !password) {
     return {
       isValid: false,
       errorTitle: 'Missing information',
