@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -17,11 +16,9 @@ export default function AuthRoute() {
       onBackPress={() => router.back()}
       onLoginSuccess={(email) => {
         console.log('Login successful:', email);
-        router.replace('/(tabs)/dashboard');
       }}
       onRegisterSuccess={(name, email) => {
         console.log('Registration successful:', name, email);
-        router.replace('/select-plan');
       }}
     />
   );

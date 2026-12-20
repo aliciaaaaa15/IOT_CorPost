@@ -1,6 +1,6 @@
 // src/components/auth/RegisterForm.tsx
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FormInput } from '@/components/ui/FormInput';
 import { FormLabel } from '@/components/ui/FormLabel';
@@ -21,7 +21,7 @@ const STRENGTH_COLOR: Record<PasswordLevel, string> = {
 export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
   const {
     userName,
-    setuserName,
+    setUserName,
     email,
     setEmail,
     password,
@@ -32,17 +32,19 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
     togglePrivacy,
     passwordStrength,
     handleSubmit,
+    isSubmitting,
   } = useRegisterForm(onRegisterSuccess);
 
   return (
     <View className="bg-white rounded-2xl p-4 border border-[#E5EAF3] shadow-sm">
-      <FormLabel label="Full Name" hint="Required" />
+      <FormLabel label="Username" hint="Required" />
       <FormInput
         icon="person-outline"
-        placeholder="Enter your full name"
+        placeholder="Enter your username"
         value={userName}
-        onChangeText={setuserName}
-        autoCapitalize="words"
+        onChangeText={setUserName}
+        autoCapitalize="none"
+        autoCorrect={false}
       />
 
       <FormLabel label="Email Address" hint="Institutional / Clinical" />
@@ -65,7 +67,11 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
         autoCapitalize="none"
         autoCorrect={false}
         rightElement={
-          <Pressable onPress={toggleShowPassword} hitSlop={10}>
+          <Pressable
+            onPress={toggleShowPassword}
+            disabled={isSubmitting}
+            hitSlop={10}
+          >
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={20}
@@ -95,7 +101,11 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
         </Text>
       </View>
 
-      <Pressable onPress={togglePrivacy} className="flex-row items-start mb-5">
+      <Pressable
+        onPress={togglePrivacy}
+        disabled={isSubmitting}
+        className={`flex-row items-start mb-5 ${isSubmitting ? 'opacity-60' : ''}`}
+      >
         <View
           className={`w-5 h-5 rounded-md items-center justify-center mr-3 ${
             acceptedPrivacy ? 'bg-[#1764D8]' : 'border border-[#94A3B8] bg-white'
@@ -111,10 +121,22 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
 
       <Pressable
         onPress={handleSubmit}
-        className="bg-[#23458F] rounded-xl py-3.5 flex-row items-center justify-center active:opacity-80"
+        disabled={isSubmitting}
+        className={`bg-[#23458F] rounded-xl py-3.5 flex-row items-center justify-center ${
+          isSubmitting ? 'opacity-70' : 'active:opacity-80'
+        }`}
       >
-        <Ionicons name="lock-closed" size={16} color="#FFFFFF" />
-        <Text className="text-white font-bold text-sm ml-2">Create Secure Account</Text>
+        {isSubmitting ? (
+          <>
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text className="text-white font-bold text-sm ml-2">Creating Account...</Text>
+          </>
+        ) : (
+          <>
+            <Ionicons name="lock-closed" size={16} color="#FFFFFF" />
+            <Text className="text-white font-bold text-sm ml-2">Create Secure Account</Text>
+          </>
+        )}
       </Pressable>
     </View>
   );
