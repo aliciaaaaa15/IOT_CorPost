@@ -9,10 +9,14 @@ import { PlanId } from '@/types/plan';
 
 interface PlanSelectionScreenProps {
   onPlanConfirmed: (planId: PlanId) => void;
+  onSkip?: () => void;
 }
 
-export function PlanSelectionScreen({ onPlanConfirmed }: PlanSelectionScreenProps) {
-  const { selectedPlan, setSelectedPlan, handleConfirm } = usePlanSelection(onPlanConfirmed);
+export function PlanSelectionScreen({ onPlanConfirmed, onSkip }: PlanSelectionScreenProps) {
+  const { selectedPlan, setSelectedPlan, handleConfirm, handleSkip } = usePlanSelection(
+    onPlanConfirmed,
+    onSkip
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
@@ -41,6 +45,17 @@ export function PlanSelectionScreen({ onPlanConfirmed }: PlanSelectionScreenProp
         >
           <Text className="text-white font-bold text-base">Continue with Selected Plan →</Text>
         </Pressable>
+
+        {onSkip && (
+          <Pressable
+            onPress={handleSkip}
+            className="py-3 items-center mt-2 active:opacity-70"
+          >
+            <Text className="text-sm font-semibold text-[#475569]">
+              Continue with Free Plan
+            </Text>
+          </Pressable>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

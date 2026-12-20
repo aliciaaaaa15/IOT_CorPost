@@ -1,18 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
 import { api } from '@/services/api/client';
 import { authService, LoginRequest, RegisterRequest } from '@/services/api/authService';
 import { tokenStorage } from '@/services/storage/tokenStorage';
 
-const PENDING_PLAN_KEY = 'corpost_pending_plan_selection';
 
 interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
-  requiresPlanSelection: boolean;
   login: (data: LoginRequest) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
-  completePlanSelection: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -21,7 +17,6 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [requiresPlanSelection, setRequiresPlanSelection] = useState<boolean>(false);
 
   useEffect(() => {
     // 1. Register session callbacks once when AuthProvider mounts
@@ -32,8 +27,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       onSessionExpired: async () => {
         await tokenStorage.clearTokens();
-        await SecureStore.deleteItemAsync(PENDING_PLAN_KEY);
-        setRequiresPlanSelection(false);
         setIsAuthenticated(false);
       },
     });
@@ -44,13 +37,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const tokens = await tokenStorage.getTokens();
         const hasSession = Boolean(tokens?.accessToken && tokens?.refreshToken);
         setIsAuthenticated(hasSession);
-
-        if (hasSession) {
-          const pendingPlan = await SecureStore.getItemAsync(PENDING_PLAN_KEY);
-          setRequiresPlanSelection(pendingPlan === 'true');
-        } else {
-          setRequiresPlanSelection(false);
-        }
       } finally {
         setIsLoading(false);
       }
@@ -71,23 +57,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = async (data: RegisterRequest): Promise<void> => {
     await authService.register(data);
     // Persist onboarding gate before logging in so closing the app still forces /select-plan
-    await SecureStore.setItemAsync(PENDING_PLAN_KEY, 'true');
-    setRequiresPlanSelection(true);
     await login({
       email: data.email,
       password: data.password,
     });
   };
 
-  const completePlanSelection = async (): Promise<void> => {
-    await SecureStore.deleteItemAsync(PENDING_PLAN_KEY);
-    setRequiresPlanSelection(false);
-  };
-
   const logout = async (): Promise<void> => {
     await tokenStorage.clearTokens();
-    await SecureStore.deleteItemAsync(PENDING_PLAN_KEY);
-    setRequiresPlanSelection(false);
     setIsAuthenticated(false);
   };
 
@@ -96,10 +73,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         isAuthenticated,
         isLoading,
-        requiresPlanSelection,
         login,
         register,
-        completePlanSelection,
         logout,
       }}
     >

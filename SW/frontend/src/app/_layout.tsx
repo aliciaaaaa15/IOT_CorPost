@@ -9,18 +9,16 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
 
 function RootNavigator() {
-  const { isAuthenticated, isLoading, requiresPlanSelection } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
-    // Wait until SecureStore session restoration finishes before guarding routes
     if (isLoading) return;
 
     const currentRoute = segments[0];
     const isPublicRoute =
       currentRoute === undefined || currentRoute === 'index' || currentRoute === 'auth';
-    const isOnboardingRoute = currentRoute === 'select-plan' || currentRoute === 'setup-ble';
 
     if (!isAuthenticated && !isPublicRoute) {
       if (currentRoute !== 'auth') {
@@ -29,19 +27,11 @@ function RootNavigator() {
       return;
     }
 
-    if (isAuthenticated && requiresPlanSelection && !isOnboardingRoute) {
-      if (currentRoute !== 'select-plan') {
-        router.replace('/select-plan');
-      }
-      return;
-    }
-
-    if (isAuthenticated && !requiresPlanSelection && currentRoute === 'auth') {
+    if (isAuthenticated && currentRoute === 'auth') {
       router.replace('/(tabs)/dashboard');
     }
-  }, [isAuthenticated, isLoading, requiresPlanSelection, segments, router]);
+  }, [isAuthenticated, isLoading, segments, router]);
 
-  // Block navigation and screens until session check finishes
   if (isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-[#F4F7FD]">
