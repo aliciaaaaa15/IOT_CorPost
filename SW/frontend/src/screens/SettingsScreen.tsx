@@ -1,19 +1,23 @@
-import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+// src/screens/SettingsScreen.tsx
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '@/context/AuthContext';
 import { useDeviceSettings } from '@/hooks/useDeviceSettings';
 import { HardwareControlsCard } from '@/components/settings/HardwareControlsCard';
 import { DeviceInfoCard } from '@/components/settings/DeviceInfoCard';
 import { SubscriptionStoreCard } from '@/components/settings/SubscriptionStoreCard';
 import { PrivacyControlsCard } from '@/components/settings/PrivacyControlsCard';
-import { Pressable } from 'react-native';
 
 type SettingsScreenProps = {
   onOpenAccountSettings?: () => void;
 };
 
 export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
+  const { logout } = useAuth();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
   const {
     isConnected,
     deviceInfo,
@@ -33,6 +37,34 @@ export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
     latestReading?.batt_pct != null ? `${latestReading.batt_pct}% (Optimal)` : 'USB Power';
   const topBarBattery =
     latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : 'USB';
+
+  // Confirm with the user before clearing stored tokens and ending the session
+  const handleLogout = () => {
+    if (isLoggingOut) return;
+
+    Alert.alert(
+      'Log Out',
+      'Are you sure you want to sign out of your CorPost account?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Log Out',
+          style: 'destructive',
+          onPress: async () => {
+            setIsLoggingOut(true);
+            try {
+              // Clear stored tokens and reset auth state; RootNavigator handles redirect
+              await logout();
+            } catch {
+              Alert.alert('Error', 'Could not log out. Please try again.');
+            } finally {
+              setIsLoggingOut(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={['top']}>
@@ -113,7 +145,7 @@ export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
           onUnpair={handleUnpair}
         />
 
-        {/* Sección Suscripción */}
+        {/* Subscription section */}
         <View className="flex-row items-center mb-3">
           <Ionicons name="ribbon-outline" size={16} color="#173B82" />
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] ml-2">
@@ -123,7 +155,7 @@ export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
 
         <SubscriptionStoreCard />
 
-        {/* Sección Privacidad */}
+        {/* Privacy section */}
         <View className="flex-row items-center mb-3">
           <Ionicons name="shield-outline" size={16} color="#173B82" />
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] ml-2">
@@ -136,6 +168,27 @@ export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
           onToggleAnonymousAi={setAllowAnonymousAi}
           onDeleteAccount={handleDeleteAccount}
         />
+
+        {/* Session controls */}
+        <Pressable
+          onPress={handleLogout}
+          disabled={isLoggingOut}
+          className={`mt-6 bg-white border border-[#FECACA] rounded-2xl py-3.5 flex-row items-center justify-center ${
+            isLoggingOut ? 'opacity-60' : 'active:opacity-80'
+          }`}
+        >
+          {isLoggingOut ? (
+            <>
+              <ActivityIndicator size="small" color="#DC2626" />
+              <Text className="text-[#DC2626] font-bold text-sm ml-2">Signing Out...</Text>
+            </>
+          ) : (
+            <>
+              <Ionicons name="log-out-outline" size={18} color="#DC2626" />
+              <Text className="text-[#DC2626] font-bold text-sm ml-2">Log Out</Text>
+            </>
+          )}
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );

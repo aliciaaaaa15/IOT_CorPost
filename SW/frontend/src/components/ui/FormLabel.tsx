@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 
 interface FormLabelProps {
   label: string;
-  hint: string;
+  hint?: string;
 }
 
 export function FormLabel({ label, hint }: FormLabelProps) {

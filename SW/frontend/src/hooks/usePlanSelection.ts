@@ -2,7 +2,10 @@
 import { useState } from 'react';
 import { PlanId } from '@/types/plan';
 
-export function usePlanSelection(onPlanConfirmed: (planId: PlanId) => void) {
+export function usePlanSelection(
+  onPlanConfirmed: (planId: PlanId) => void,
+  onSkip?: () => void
+) {
   const [selectedPlan, setSelectedPlan] = useState<PlanId>('premium');
 
   const handleConfirm = () => {
@@ -10,9 +13,18 @@ export function usePlanSelection(onPlanConfirmed: (planId: PlanId) => void) {
     onPlanConfirmed(selectedPlan);
   };
 
+  const handleSkip = () => {
+    if (onSkip) {
+      onSkip();
+      return;
+    }
+    onPlanConfirmed('free' as PlanId);
+  };
+
   return {
     selectedPlan,
     setSelectedPlan,
     handleConfirm,
+    handleSkip,
   };
 }

@@ -1,10 +1,20 @@
 import React from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { GuidedSetupScreen } from '@/screens/GuidedSetupScreen';
 
 export default function SetupBleRoute() {
   const router = useRouter();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+
   return (
-  <GuidedSetupScreen onFinish={() => router.replace('/(tabs)/dashboard')} />
-);
+    <GuidedSetupScreen
+      onFinish={() => {
+        if (returnTo) {
+          router.replace(returnTo as never);
+          return;
+        }
+        router.replace('/(tabs)/dashboard');
+      }}
+    />
+  );
 }

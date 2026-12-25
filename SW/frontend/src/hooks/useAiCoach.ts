@@ -2,6 +2,20 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { generateWeeklyReportMock } from '@/services/ai/aiReportService';
+import { userService } from '@/services/api/userService';
+
+function askAiConsent(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      'AI Weekly Report',
+      'Do you allow your posture data to be sent to an AI to generate your report? You can change this later in Account Settings.',
+      [
+        { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Allow', onPress: () => resolve(true) },
+      ]
+    );
+  });
+}
 
 export function useAiCoach(onReportGenerated: () => void) {
   const [reflection, setReflection] = useState('');
@@ -18,8 +32,17 @@ export function useAiCoach(onReportGenerated: () => void) {
   const handleGenerateReport = async () => {
     setIsGenerating(true);
     try {
+      // Only ask while the user has not given consent yet
+      const { consent } = await userService.getMe();
+      if (!consent) {
+        if (!(await askAiConsent())) return;
+        await userService.setAiConsent(true);
+      }
+
       await generateWeeklyReportMock(reflection);
       onReportGenerated();
+    } catch (error) {
+      Alert.alert('AI Weekly Report', error instanceof Error ? error.message : 'Something went wrong.');
     } finally {
       setIsGenerating(false);
     }

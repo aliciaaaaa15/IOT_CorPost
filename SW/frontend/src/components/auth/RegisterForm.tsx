@@ -1,27 +1,48 @@
 // src/components/auth/RegisterForm.tsx
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FormInput } from '@/components/ui/FormInput';
 import { FormLabel } from '@/components/ui/FormLabel';
 import { useRegisterForm } from '@/hooks/useRegisterForm';
-import { PasswordLevel } from '@/validators/authValidators';
 
 interface RegisterFormProps {
   onRegisterSuccess: (name: string, email: string) => void;
 }
 
-const STRENGTH_COLOR: Record<PasswordLevel, string> = {
-  weak: 'bg-[#EF4444]',
-  fair: 'bg-[#F59E0B]',
-  good: 'bg-[#2563EB]',
-  strong: 'bg-[#16A34A]',
-};
+function ConsentCheckbox({
+  checked,
+  onPress,
+  disabled,
+  label,
+}: {
+  checked: boolean;
+  onPress: () => void;
+  disabled: boolean;
+  label: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      className={`flex-row items-start mb-4 ${disabled ? 'opacity-60' : ''}`}
+    >
+      <View
+        className={`w-5 h-5 rounded-md items-center justify-center mr-3 ${
+          checked ? 'bg-[#1764D8]' : 'border border-[#94A3B8] bg-white'
+        }`}
+      >
+        {checked && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
+      </View>
+      <Text className="text-[#475569] text-[10px] flex-1 leading-4">{label}</Text>
+    </Pressable>
+  );
+}
 
 export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
   const {
-    fullName,
-    setFullName,
+    userName,
+    setUserName,
     email,
     setEmail,
     password,
@@ -30,22 +51,24 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
     toggleShowPassword,
     acceptedPrivacy,
     togglePrivacy,
-    passwordStrength,
+    passwordRules,
     handleSubmit,
+    isSubmitting,
   } = useRegisterForm(onRegisterSuccess);
 
   return (
     <View className="bg-white rounded-2xl p-4 border border-[#E5EAF3] shadow-sm">
-      <FormLabel label="Full Name" hint="Required" />
+      <FormLabel label="Username" />
       <FormInput
         icon="person-outline"
-        placeholder="Enter your full name"
-        value={fullName}
-        onChangeText={setFullName}
-        autoCapitalize="words"
+        placeholder="Enter your username"
+        value={userName}
+        onChangeText={setUserName}
+        autoCapitalize="none"
+        autoCorrect={false}
       />
 
-      <FormLabel label="Email Address" hint="Institutional / Clinical" />
+      <FormLabel label="Email Address" />
       <FormInput
         icon="mail-outline"
         placeholder="name@example.com"
@@ -55,7 +78,7 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
         autoCapitalize="none"
       />
 
-      <FormLabel label="Password" hint="Strong password" />
+      <FormLabel label="Password" />
       <FormInput
         icon="lock-closed-outline"
         placeholder="Create a password"
@@ -65,7 +88,11 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
         autoCapitalize="none"
         autoCorrect={false}
         rightElement={
-          <Pressable onPress={toggleShowPassword} hitSlop={10}>
+          <Pressable
+            onPress={toggleShowPassword}
+            disabled={isSubmitting}
+            hitSlop={10}
+          >
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={20}
@@ -75,46 +102,46 @@ export function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
         }
       />
 
-      <View className="flex-row gap-1.5 mt-2">
-        {[0, 1, 2, 3].map((index) => (
-          <View
-            key={index}
-            className={`flex-1 h-1.5 rounded-full ${
-              index < passwordStrength.score
-                ? STRENGTH_COLOR[passwordStrength.level]
-                : 'bg-[#E5EAF3]'
-            }`}
-          />
+      <View className="mt-2 mb-4">
+        {passwordRules.map((rule) => (
+          <View key={rule.label} className="flex-row items-center mt-1">
+            <Ionicons
+              name={rule.met ? 'checkmark-circle' : 'ellipse-outline'}
+              size={13}
+              color={rule.met ? '#16A34A' : '#94A3B8'}
+            />
+            <Text className={`text-[11px] ml-1 ${rule.met ? 'text-[#16A34A]' : 'text-[#64748B]'}`}>
+              {rule.label}
+            </Text>
+          </View>
         ))}
       </View>
 
-      <View className="flex-row items-center mt-2 mb-4">
-        <Ionicons name="checkmark-circle-outline" size={13} color="#2563EB" />
-        <Text className="text-[#64748B] text-[10px] ml-1">
-          Minimum 8 characters, 1 number and 1 letter
-        </Text>
-      </View>
-
-      <Pressable onPress={togglePrivacy} className="flex-row items-start mb-5">
-        <View
-          className={`w-5 h-5 rounded-md items-center justify-center mr-3 ${
-            acceptedPrivacy ? 'bg-[#1764D8]' : 'border border-[#94A3B8] bg-white'
-          }`}
-        >
-          {acceptedPrivacy && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
-        </View>
-        <Text className="text-[#475569] text-[10px] flex-1 leading-4">
-          I agree to the processing of my posture-related biometric data for health purposes and
-          accept the Privacy Policy.
-        </Text>
-      </Pressable>
+      <ConsentCheckbox
+        checked={acceptedPrivacy}
+        onPress={togglePrivacy}
+        disabled={isSubmitting}
+        label="I agree to the processing of my posture-related biometric data for health purposes and accept the Privacy Policy."
+      />
 
       <Pressable
         onPress={handleSubmit}
-        className="bg-[#23458F] rounded-xl py-3.5 flex-row items-center justify-center active:opacity-80"
+        disabled={isSubmitting}
+        className={`bg-[#23458F] rounded-xl py-3.5 flex-row items-center justify-center ${
+          isSubmitting ? 'opacity-70' : 'active:opacity-80'
+        }`}
       >
-        <Ionicons name="lock-closed" size={16} color="#FFFFFF" />
-        <Text className="text-white font-bold text-sm ml-2">Create Secure Account</Text>
+        {isSubmitting ? (
+          <>
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text className="text-white font-bold text-sm ml-2">Creating Account...</Text>
+          </>
+        ) : (
+          <>
+            <Ionicons name="lock-closed" size={16} color="#FFFFFF" />
+            <Text className="text-white font-bold text-sm ml-2">Create Secure Account</Text>
+          </>
+        )}
       </Pressable>
     </View>
   );

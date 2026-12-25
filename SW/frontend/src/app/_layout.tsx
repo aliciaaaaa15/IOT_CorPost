@@ -1,26 +1,66 @@
 import '../../global.css';
 
-import React from 'react';
-import { Stack } from 'expo-router';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
 import { UserProfileProvider } from '@/context/UserProfileContext';
+
+function RootNavigator() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    const currentRoute = segments[0];
+    const isPublicRoute =
+      currentRoute === undefined || currentRoute === 'index' || currentRoute === 'auth';
+
+    if (!isAuthenticated && !isPublicRoute) {
+      router.replace('/auth');
+      return;
+    }
+
+    // With a session, the welcome and auth screens are skipped
+    if (isAuthenticated && isPublicRoute) {
+      router.replace('/(tabs)/dashboard');
+    }
+  }, [isAuthenticated, isLoading, segments, router]);
+
+  if (isLoading) {
+    return (
+      <View className="flex-1 items-center justify-center bg-[#F4F7FD]">
+        <ActivityIndicator size="large" color="#1D4ED8" />
+      </View>
+    );
+  }
+
+  return (
+    <BleProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'slide_from_right',
+          contentStyle: { backgroundColor: '#F4F7FD' },
+        }}
+      />
+    </BleProvider>
+  );
+}
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <UserProfileProvider>
-      <BleProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'slide_from_right',
-            contentStyle: { backgroundColor: '#F4F7FD' },
-          }}
-        />
-      </BleProvider>
-      </UserProfileProvider>
+      <AuthProvider>
+        <UserProfileProvider>
+          <RootNavigator />
+        </UserProfileProvider>
+      </AuthProvider>
     </SafeAreaProvider>
   );
 }
