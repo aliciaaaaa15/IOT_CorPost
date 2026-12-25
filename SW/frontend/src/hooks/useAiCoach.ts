@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { generateWeeklyReportMock } from '@/services/ai/aiReportService';
-import { userService } from '@/services/api/userService';
+import { useUserProfile } from '@/context/UserProfileContext';
 
 function askAiConsent(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -20,6 +20,7 @@ function askAiConsent(): Promise<boolean> {
 export function useAiCoach(onReportGenerated: () => void) {
   const [reflection, setReflection] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const { user, updateProfile } = useUserProfile();
 
   const handleVoiceMock = () => {
     Alert.alert(
@@ -33,10 +34,9 @@ export function useAiCoach(onReportGenerated: () => void) {
     setIsGenerating(true);
     try {
       // Only ask while the user has not given consent yet
-      const { consent } = await userService.getMe();
-      if (!consent) {
+      if (!user?.consent) {
         if (!(await askAiConsent())) return;
-        await userService.setAiConsent(true);
+        await updateProfile({ consent: true });
       }
 
       await generateWeeklyReportMock(reflection);

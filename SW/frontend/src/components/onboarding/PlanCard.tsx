@@ -7,10 +7,11 @@ import { PlanOption } from '@/types/plan';
 interface PlanCardProps {
   plan: PlanOption;
   selected: boolean;
+  isCurrent: boolean;
   onSelect: (id: PlanOption['id']) => void;
 }
 
-export function PlanCard({ plan, selected, onSelect }: PlanCardProps) {
+export function PlanCard({ plan, selected, isCurrent, onSelect }: PlanCardProps) {
   const isHighlighted = selected || plan.isRecommended;
 
   return (
@@ -50,6 +51,10 @@ export function PlanCard({ plan, selected, onSelect }: PlanCardProps) {
       >
         {plan.title}
       </Text>
+
+      {isCurrent && (
+        <Text className="text-xs font-bold text-[#16A34A] mb-2">✓ Your current plan</Text>
+      )}
 
       <Text className="text-sm text-[#475569] leading-5 mb-4">{plan.description}</Text>
 

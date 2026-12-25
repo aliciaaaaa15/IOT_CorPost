@@ -1,17 +1,18 @@
 import React from 'react';
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { PrivacyControlsCard } from '@/components/settings/PrivacyControlsCard';
 import { useAccountSettings } from '@/hooks/useAccountSettings';
 
 interface AccountSettingsScreenProps {
   onBack: () => void;
+  onChangePlan: () => void;
 }
 
-export function AccountSettingsScreen({ onBack }: AccountSettingsScreenProps) {
+export function AccountSettingsScreen({ onBack, onChangePlan }: AccountSettingsScreenProps) {
   const {
     email,
-    linkedDeviceId,
     allowAnonymousAi,
     setAllowAnonymousAi,
     usernameInput,
@@ -20,10 +21,10 @@ export function AccountSettingsScreen({ onBack }: AccountSettingsScreenProps) {
     setCurrentPassword,
     newPassword,
     setNewPassword,
-    selectedPlan,
-    setSelectedPlan,
+    isPremium,
     handleSaveProfile,
-    handleUnlinkDevice,
+    handleDeleteData,
+    handleDeleteAccount,
   } = useAccountSettings();
 
   return (
@@ -43,7 +44,7 @@ export function AccountSettingsScreen({ onBack }: AccountSettingsScreenProps) {
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        {/* Perfil */}
+        {/* Profile */}
         <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] mb-3">
             USER PROFILE
@@ -63,7 +64,7 @@ export function AccountSettingsScreen({ onBack }: AccountSettingsScreenProps) {
           </View>
         </View>
 
-        {/* Contraseña */}
+        {/* Password */}
         <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] mb-3">
             CHANGE PASSWORD
@@ -88,60 +89,29 @@ export function AccountSettingsScreen({ onBack }: AccountSettingsScreenProps) {
           />
         </View>
 
-        {/* Tipo de Cuenta */}
+        {/* Account plan */}
         <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] mb-3">
             ACCOUNT PLAN
           </Text>
-          <View className="flex-row bg-[#F1F5F9] rounded-xl p-1">
-            {(['free', 'premium'] as const).map((tier) => {
-              const active = selectedPlan === tier;
-              return (
-                <Pressable
-                  key={tier}
-                  onPress={() => setSelectedPlan(tier)}
-                  className={`flex-1 py-2.5 rounded-lg items-center ${
-                    active ? 'bg-white shadow-sm' : ''
-                  }`}
-                >
-                  <Text
-                    className={`text-xs capitalize ${
-                      active ? 'font-bold text-[#173B82]' : 'font-medium text-[#64748B]'
-                    }`}
-                  >
-                    {tier} Plan
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Dispositivo Vinculado */}
-        <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
-          <Text className="text-xs font-extrabold tracking-wider text-[#173B82] mb-2">
-            LINKED DEVICE
-          </Text>
           <View className="flex-row items-center justify-between">
-            <View className="flex-1 mr-3">
-              <Text className="text-xs text-[#64748B]">Device ID</Text>
-              <Text className="text-sm font-bold text-[#101D35] mt-0.5">
-                {linkedDeviceId ?? 'No device linked'}
-              </Text>
-            </View>
-            {linkedDeviceId && (
-              <Pressable
-                onPress={handleUnlinkDevice}
-                className="flex-row items-center bg-red-50 border border-red-200 px-3 py-2 rounded-xl"
-              >
-                <Ionicons name="unlink-outline" size={14} color="#DC2626" />
-                <Text className="text-xs font-bold text-[#DC2626] ml-1.5">Unlink</Text>
-              </Pressable>
-            )}
+            <Text className="text-sm font-bold text-[#101D35]">
+              {isPremium ? 'Premium Plan' : 'Free Plan'}
+            </Text>
+            <Pressable onPress={onChangePlan} className="bg-[#EEF3FF] px-4 py-2 rounded-xl">
+              <Text className="text-xs font-bold text-[#0754D8]">Change plan</Text>
+            </Pressable>
           </View>
+          <Pressable
+            onPress={() => Alert.alert('Web Portal', 'Opening subscription portal...')}
+            className="pt-3 mt-3 border-t border-[#F1F5F9] flex-row items-center"
+          >
+            <Text className="text-xs font-bold text-[#0754D8]">Manage Plan on Web Portal</Text>
+            <Ionicons name="open-outline" size={14} color="#0754D8" style={{ marginLeft: 6 }} />
+          </Pressable>
         </View>
 
-        {/* Permisos de Consentimiento (movidos desde Settings) */}
+        {/* Consent permissions */}
         <View className="bg-white rounded-2xl p-4 mb-5 border border-[#E2E8F0] shadow-sm">
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] mb-3">
             CONSENT & PRIVACY PERMISSIONS
@@ -170,6 +140,8 @@ export function AccountSettingsScreen({ onBack }: AccountSettingsScreenProps) {
         >
           <Text className="text-white font-bold text-sm">Save Account Changes</Text>
         </Pressable>
+
+        <PrivacyControlsCard onDeleteData={handleDeleteData} onDeleteAccount={handleDeleteAccount} />
       </ScrollView>
     </SafeAreaView>
   );

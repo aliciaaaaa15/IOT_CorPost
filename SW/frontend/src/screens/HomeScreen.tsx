@@ -10,6 +10,7 @@ import { LiveAxialDeviationCard } from "@/components/dashboard/LiveAxialDeviatio
 import { WeeklyReflectionBanner } from "@/components/dashboard/WeeklyReflectionBanner";
 import { LivePostureCard } from "@/components/dashboard/LivePostureCard";
 import { useUserProfile } from "@/context/UserProfileContext";
+import { ProfileStatus } from "@/components/ui/ProfileStatus";
 
 interface HomeScreenProps {
   onOpenNotifications: () => void;
@@ -39,9 +40,13 @@ export function HomeScreen({ onOpenNotifications, onPairDevice }: HomeScreenProp
   const batteryText =
     latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : "USB";
 
-const { linkedDeviceId } = useUserProfile();
+const { user, loadFailed, reload } = useUserProfile();
 
-if (!linkedDeviceId) {
+if (!user) {
+    return <ProfileStatus failed={loadFailed} onRetry={reload} />;
+  }
+
+  if (!user.device_id) {
   return (
     <SafeAreaView className="flex-1 bg-white items-center justify-center px-8">
       <View className="w-16 h-16 rounded-full bg-[#EEF3FF] items-center justify-center mb-5">
@@ -49,17 +54,17 @@ if (!linkedDeviceId) {
       </View>
 
       <Text className="text-xl font-extrabold text-[#101D35] text-center mb-2">
-        No tienes ningún dispositivo vinculado
+        You have no linked device
       </Text>
       <Text className="text-sm text-[#64748B] text-center leading-5 mb-8">
-        ¿Quieres vincular un dispositivo CorPost para empezar a ver tus estadísticas en tiempo real?
+        Link your CorPost device to start seeing your posture stats in real time.
       </Text>
 
       <Pressable
         onPress={onPairDevice}
         className="w-full bg-[#0754D8] rounded-xl py-4 items-center active:opacity-80"
       >
-        <Text className="text-white font-bold text-base">Vincular dispositivo</Text>
+        <Text className="text-white font-bold text-base">Link device</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -121,7 +126,7 @@ if (!linkedDeviceId) {
         {/* Saludo */}
         <View className="flex-row items-center justify-between mb-1">
           <Text className="text-2xl font-extrabold text-[#173B82]">
-            Hello, {dailySummary.userName}
+            Hello, {user.username}
           </Text>
           <View className="bg-[#E2ECFF] px-3 py-1 rounded-full">
             <Text className="text-xs font-bold text-[#2563EB]">

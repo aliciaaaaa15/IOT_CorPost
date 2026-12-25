@@ -43,7 +43,6 @@ export function useDashboardMetrics() {
 
   // Métricas diarias (temporales hasta conectar el backend)
   const dailySummary = {
-    userName: 'Elena',
     goodPosturePct: 88,
     vsYesterdayPct: '+6% vs. Yesterday',
     dailyGoalPct: 85,

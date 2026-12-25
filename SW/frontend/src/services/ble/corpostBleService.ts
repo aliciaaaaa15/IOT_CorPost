@@ -1,5 +1,6 @@
 // src/services/ble/corpostBleService.ts
 import { PermissionsAndroid, Platform } from 'react-native';
+import { Buffer } from 'buffer';
 import { BleManager, Device, Subscription } from 'react-native-ble-plx';
 import { CORPOST_UUIDS } from '@/constants/ble';
 import { CorPostDeviceInfo, PostureReading } from '@/types/ble';
@@ -117,8 +118,15 @@ class CorPostBleService {
 
     this.connectedDevice = connected;
 
+    // Older firmware may not expose the ID: the connection still works
+    const deviceId = await connected
+      .readCharacteristicForService(CORPOST_UUIDS.SERVICE, CORPOST_UUIDS.DEVICE_ID)
+      .then((c) => (c.value ? Buffer.from(c.value, 'base64').toString('ascii') : null))
+      .catch(() => null);
+
     return {
       id: connected.id,
+      deviceId,
       name: connected.name ?? 'CorPost Clip',
       rssi: device.rssi ?? null,
     };

@@ -94,7 +94,7 @@ export function HardwareControlsCard({
               key={opt.degrees}
               onPress={() => onSelectTolerance(opt.degrees)}
               className={`flex-1 py-2 rounded-lg items-center ${
-                selected ? 'bg-white shadow-sm' : ''
+                selected ? 'bg-white' : ''
               }`}
             >
               <Text

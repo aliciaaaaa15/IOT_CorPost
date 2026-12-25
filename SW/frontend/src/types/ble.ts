@@ -21,7 +21,8 @@ export interface PostureReading {
 }
 
 export interface CorPostDeviceInfo {
-  id: string;
+  id: string; // Bluetooth address of this connection
+  deviceId: string | null; // Factory ID of the clip, the one the backend stores
   name: string;
   rssi: number | null;
 }

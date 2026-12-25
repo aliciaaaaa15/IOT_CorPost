@@ -24,7 +24,7 @@ export function PeriodSelector({ selected, onSelect }: PeriodSelectorProps) {
             key={opt.id}
             onPress={() => onSelect(opt.id)}
             className={`flex-1 py-2 rounded-lg items-center ${
-              active ? 'bg-white shadow-sm' : ''
+              active ? 'bg-white' : ''
             }`}
           >
             <Text
