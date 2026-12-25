@@ -161,6 +161,9 @@ if (!user) {
           goalPct={dailySummary.dailyGoalPct}
           coveragePct={dailySummary.trackingCoveragePct}
         />
+        {dailySummary.error && (
+          <Text className="text-xs text-[#B91C1C] text-center mt-2">{dailySummary.error}</Text>
+        )}
 
         <LiveAxialDeviationCard
           markerPercent={markerPercent}

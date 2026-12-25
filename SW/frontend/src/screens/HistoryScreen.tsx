@@ -60,8 +60,14 @@ export function HistoryScreen() {
         <PeriodSelector selected={analytics.period} onSelect={analytics.setPeriod} />
 
         <HourlyBreakdownCard
-          totalActiveHours={analytics.totalActiveHours}
-          bars={analytics.hourlyBars}
+          title={analytics.chartTitle}
+          totalReadings={analytics.totalReadings}
+          bars={analytics.bars}
+          message={
+            analytics.isLoading
+              ? 'Loading...'
+              : analytics.error ?? (analytics.bars.length ? null : 'No readings in this period.')
+          }
         />
 
         <ActivityTimelineCard events={analytics.timeline} />

@@ -1,21 +1,34 @@
-// src/hooks/useHistoryAnalytics.ts
 import { useState } from 'react';
+import { percent, useStats } from '@/hooks/useStats';
+import { StatsGroupBy, StatsPoint } from '@/services/api/statsService';
 import { HistoryPeriod, HourlyBarData, TimelineEvent } from '@/types/history';
 
-const MOCK_HOURLY_DATA: HourlyBarData[] = [
-  { label: '08', goodPct: 78, slouchPct: 10, walkingPct: 12 },
-  { label: '09', goodPct: 84, slouchPct: 6, walkingPct: 10 },
-  { label: '10', goodPct: 72, slouchPct: 14, walkingPct: 14 },
-  { label: '11', goodPct: 75, slouchPct: 15, walkingPct: 10 },
-  { label: '12', goodPct: 40, slouchPct: 12, walkingPct: 48 },
-  { label: '13', goodPct: 68, slouchPct: 18, walkingPct: 14 },
-  { label: '14', goodPct: 66, slouchPct: 22, walkingPct: 12 },
-  { label: '15', goodPct: 42, slouchPct: 48, walkingPct: 10, isHighlight: true },
-  { label: '16', goodPct: 36, slouchPct: 54, walkingPct: 10, isHighlight: true },
-  { label: '17', goodPct: 38, slouchPct: 52, walkingPct: 10, isHighlight: true },
-  { label: '18', goodPct: 36, slouchPct: 38, walkingPct: 26 },
-];
+const PERIODS: Record<
+  HistoryPeriod,
+  { daysBack: number; groupBy: StatsGroupBy; dateLabel: string; chartTitle: string }
+> = {
+  day: { daysBack: 0, groupBy: 'hour', dateLabel: 'Today', chartTitle: 'Hourly Posture Breakdown' },
+  week: { daysBack: 6, groupBy: 'day', dateLabel: 'Last 7 days', chartTitle: 'Daily Posture Breakdown' },
+  month: { daysBack: 29, groupBy: 'week', dateLabel: 'Last 30 days', chartTitle: 'Weekly Posture Breakdown' },
+};
 
+function barLabel(start: string, groupBy: StatsGroupBy): string {
+  const date = new Date(start);
+  if (groupBy === 'hour') return String(date.getHours()).padStart(2, '0');
+  if (groupBy === 'day') return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
+  return `${date.getDate()}/${date.getMonth() + 1}`; // week: its first day
+}
+
+function toBar(point: StatsPoint, groupBy: StatsGroupBy): HourlyBarData {
+  return {
+    label: barLabel(point.start, groupBy),
+    goodPct: percent(point.good_readings, point.total_readings) ?? 0,
+    slouchPct: percent(point.bad_readings, point.total_readings) ?? 0,
+    walkingPct: percent(point.invalid_readings, point.total_readings) ?? 0,
+  };
+}
+
+// TODO: GET /stats has no events, so the timeline is still sample data
 const MOCK_TIMELINE: TimelineEvent[] = [
   {
     id: '1',
@@ -42,17 +55,20 @@ const MOCK_TIMELINE: TimelineEvent[] = [
 
 export function useHistoryAnalytics() {
   const [period, setPeriod] = useState<HistoryPeriod>('day');
+  const { daysBack, groupBy, dateLabel, chartTitle } = PERIODS[period];
+  const { series, isLoading, error } = useStats(daysBack, groupBy);
+
+  const totalReadings = series.reduce((sum, p) => sum + p.total_readings, 0);
 
   return {
     period,
     setPeriod,
-    dateLabel: 'Today, Nov 16',
-    totalActiveHours: 'Total: 10 hrs active',
-    hourlyBars: MOCK_HOURLY_DATA,
-    dailyTrendPct: '+6%',
-    dailyTrendProgress: 76,
-    challengingWindow: '3:00 PM – 6:00 PM',
-    slouchRateText: '52% slouch rate',
+    dateLabel,
+    chartTitle,
+    totalReadings,
+    bars: series.map((p) => toBar(p, groupBy)),
+    isLoading,
+    error,
     timeline: MOCK_TIMELINE,
   };
 }
