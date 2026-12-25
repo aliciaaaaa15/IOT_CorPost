@@ -1,4 +1,3 @@
-// src/screens/SettingsScreen.tsx
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,8 +7,13 @@ import { HardwareControlsCard } from '@/components/settings/HardwareControlsCard
 import { DeviceInfoCard } from '@/components/settings/DeviceInfoCard';
 import { SubscriptionStoreCard } from '@/components/settings/SubscriptionStoreCard';
 import { PrivacyControlsCard } from '@/components/settings/PrivacyControlsCard';
+import { Pressable } from 'react-native';
 
-export function SettingsScreen() {
+type SettingsScreenProps = {
+  onOpenAccountSettings?: () => void;
+};
+
+export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
   const {
     isConnected,
     deviceInfo,
@@ -62,6 +66,30 @@ export function SettingsScreen() {
           Configure sensor telemetry, subscription, and privacy controls.
         </Text>
 
+        <Pressable
+          onPress={onOpenAccountSettings}
+          className="bg-white rounded-2xl p-4 mb-5 border border-[#E2E8F0] shadow-sm flex-row items-center justify-between active:bg-slate-50"
+        >
+          <View className="flex-row items-center">
+            <View className="w-10 h-10 rounded-xl bg-[#EEF3FF] items-center justify-center mr-3">
+              <Ionicons
+                name="person-circle-outline"
+                size={22}
+                color="#173B82"
+              />
+            </View>
+            <View>
+              <Text className="text-sm font-extrabold text-[#101D35]">
+                Account & Consent Settings
+              </Text>
+              <Text className="text-[11px] text-[#64748B]">
+                Username, password, plan, device ID & GDPR
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#64748B" />
+        </Pressable>
+
         {/* Sección Hardware */}
         <View className="flex-row items-center mb-3">
           <Ionicons name="hardware-chip-outline" size={16} color="#173B82" />
@@ -108,8 +136,6 @@ export function SettingsScreen() {
           onToggleAnonymousAi={setAllowAnonymousAi}
           onDeleteAccount={handleDeleteAccount}
         />
-
-
       </ScrollView>
     </SafeAreaView>
   );

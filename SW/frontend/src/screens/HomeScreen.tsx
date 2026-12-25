@@ -7,15 +7,16 @@ import { useDashboardMetrics } from "@/hooks/useDashboardMetrics";
 import { DeviceStatusCard } from "@/components/dashboard/DeviceStatusCard";
 import { PostureScoreCard } from "@/components/dashboard/PostureScoreCard";
 import { LiveAxialDeviationCard } from "@/components/dashboard/LiveAxialDeviationCard";
-import { QuickStatsRow } from "@/components/dashboard/QuickStatsRow";
 import { WeeklyReflectionBanner } from "@/components/dashboard/WeeklyReflectionBanner";
 import { LivePostureCard } from "@/components/dashboard/LivePostureCard";
+import { useUserProfile } from "@/context/UserProfileContext";
 
 interface HomeScreenProps {
   onOpenNotifications: () => void;
+  onPairDevice: () => void;
 }
 
-export function HomeScreen({ onOpenNotifications }: HomeScreenProps) {
+export function HomeScreen({ onOpenNotifications, onPairDevice }: HomeScreenProps) {
   const {
     status,
     isConnected,
@@ -37,6 +38,31 @@ export function HomeScreen({ onOpenNotifications }: HomeScreenProps) {
 
   const batteryText =
     latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : "USB";
+
+const { linkedDeviceId } = useUserProfile();
+
+if (!linkedDeviceId) {
+  return (
+    <SafeAreaView className="flex-1 bg-white items-center justify-center px-8">
+      <View className="w-16 h-16 rounded-full bg-[#EEF3FF] items-center justify-center mb-5">
+        <Ionicons name="bluetooth-outline" size={32} color="#173B82" />
+      </View>
+
+      <Text className="text-xl font-extrabold text-[#101D35] text-center mb-2">
+        No tienes ningún dispositivo vinculado
+      </Text>
+      <Text className="text-sm text-[#64748B] text-center leading-5 mb-8">
+        ¿Quieres vincular un dispositivo CorPost para empezar a ver tus estadísticas en tiempo real?
+      </Text>
+
+      <Pressable
+        onPress={onPairDevice}
+        className="w-full bg-[#0754D8] rounded-xl py-4 items-center active:opacity-80"
+      >
+        <Text className="text-white font-bold text-base">Vincular dispositivo</Text>
+          </Pressable>
+    </SafeAreaView>
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={["top"]}>
@@ -145,4 +171,5 @@ export function HomeScreen({ onOpenNotifications }: HomeScreenProps) {
       </ScrollView>
     </SafeAreaView>
   );
+}
 }

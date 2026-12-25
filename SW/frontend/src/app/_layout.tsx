@@ -5,10 +5,12 @@ import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BleProvider } from '../context/BleContext';
+import { UserProfileProvider } from '@/context/UserProfileContext';
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
+      <UserProfileProvider>
       <BleProvider>
         <Stack
           screenOptions={{
@@ -18,6 +20,7 @@ export default function RootLayout() {
           }}
         />
       </BleProvider>
+      </UserProfileProvider>
     </SafeAreaProvider>
   );
 }
