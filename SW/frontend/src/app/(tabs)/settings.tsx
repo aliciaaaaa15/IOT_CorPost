@@ -1,7 +1,8 @@
-// src/app/(tabs)/settings.tsx
 import React from 'react';
+import { useRouter } from 'expo-router';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 
 export default function SettingsTabRoute() {
-  return <SettingsScreen />;
+  const router = useRouter();
+  return <SettingsScreen onOpenAccountSettings={() => router.push('/account-settings')} />;
 }

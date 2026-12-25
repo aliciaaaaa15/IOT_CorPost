@@ -10,7 +10,11 @@ import { DeviceInfoCard } from '@/components/settings/DeviceInfoCard';
 import { SubscriptionStoreCard } from '@/components/settings/SubscriptionStoreCard';
 import { PrivacyControlsCard } from '@/components/settings/PrivacyControlsCard';
 
-export function SettingsScreen() {
+type SettingsScreenProps = {
+  onOpenAccountSettings?: () => void;
+};
+
+export function SettingsScreen({ onOpenAccountSettings }: SettingsScreenProps) {
   const { logout } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -94,7 +98,31 @@ export function SettingsScreen() {
           Configure sensor telemetry, subscription, and privacy controls.
         </Text>
 
-        {/* Hardware section */}
+        <Pressable
+          onPress={onOpenAccountSettings}
+          className="bg-white rounded-2xl p-4 mb-5 border border-[#E2E8F0] shadow-sm flex-row items-center justify-between active:bg-slate-50"
+        >
+          <View className="flex-row items-center">
+            <View className="w-10 h-10 rounded-xl bg-[#EEF3FF] items-center justify-center mr-3">
+              <Ionicons
+                name="person-circle-outline"
+                size={22}
+                color="#173B82"
+              />
+            </View>
+            <View>
+              <Text className="text-sm font-extrabold text-[#101D35]">
+                Account & Consent Settings
+              </Text>
+              <Text className="text-[11px] text-[#64748B]">
+                Username, password, plan, device ID & GDPR
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#64748B" />
+        </Pressable>
+
+        {/* Sección Hardware */}
         <View className="flex-row items-center mb-3">
           <Ionicons name="hardware-chip-outline" size={16} color="#173B82" />
           <Text className="text-xs font-extrabold tracking-wider text-[#173B82] ml-2">

@@ -16,7 +16,7 @@ export function PrivacyControlsCard({
 }: PrivacyControlsCardProps) {
   return (
     <View className="bg-white rounded-2xl p-4 mb-6 border border-[#E2E8F0] shadow-sm">
-      {/* Toggle IA Anónima */}
+      {/* Toggle IA Anónima
       <View className="flex-row items-center justify-between pb-4 border-b border-[#F1F5F9]">
         <View className="flex-1 mr-3">
           <Text className="text-xs font-bold text-[#101D35]">
@@ -32,7 +32,7 @@ export function PrivacyControlsCard({
           trackColor={{ false: '#CBD5E1', true: '#0754D8' }}
           thumbColor="#FFFFFF"
         />
-      </View>
+      </View> */}
 
 
       {/* Zona de peligro */}

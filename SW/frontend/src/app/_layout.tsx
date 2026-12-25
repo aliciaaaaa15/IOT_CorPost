@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
+import { UserProfileProvider } from '@/context/UserProfileContext';
 
 function RootNavigator() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -57,7 +58,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <RootNavigator />
+        <UserProfileProvider>
+          <RootNavigator />
+        </UserProfileProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );
