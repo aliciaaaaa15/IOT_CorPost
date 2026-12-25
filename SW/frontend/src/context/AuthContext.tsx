@@ -7,6 +7,8 @@ import { tokenStorage } from '@/services/storage/tokenStorage';
 interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
+  isNewAccount: boolean;
+  finishOnboarding: () => void;
   login: (data: LoginRequest) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
   logout: () => Promise<void>;
@@ -17,6 +19,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  // True only right after registering. Kept in memory: reopening the app goes to the dashboard
+  const [isNewAccount, setIsNewAccount] = useState<boolean>(false);
 
   useEffect(() => {
     // 1. Register session callbacks once when AuthProvider mounts
@@ -56,9 +60,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (data: RegisterRequest): Promise<void> => {
     await authService.register(data);
+    // Set before logging in, so the redirect already knows it is a new account
+    setIsNewAccount(true);
     try {
       await login({ email: data.email, password: data.password });
     } catch {
+      setIsNewAccount(false);
       // The account already exists: registering again would fail
       throw new Error('Your account was created. Please sign in from the Log In tab.');
     }
@@ -66,6 +73,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async (): Promise<void> => {
     await tokenStorage.clearTokens();
+    setIsNewAccount(false);
     setIsAuthenticated(false);
   };
 
@@ -74,6 +82,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         isAuthenticated,
         isLoading,
+        isNewAccount,
+        finishOnboarding: () => setIsNewAccount(false),
         login,
         register,
         logout,

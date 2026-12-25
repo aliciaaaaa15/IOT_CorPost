@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { useBle } from '@/context/BleContext';
+import { useUserProfile } from '@/context/UserProfileContext';
 
 export function useDeviceSettings() {
   const {
@@ -13,10 +14,10 @@ export function useDeviceSettings() {
     recalibrate,
     disconnectDevice,
   } = useBle();
+  const { user, unlinkDevice } = useUserProfile();
 
   const [intervalSec, setIntervalSec] = useState<number>(180);
   const [toleranceDeg, setToleranceDeg] = useState<number>(10);
-  const [allowAnonymousAi, setAllowAnonymousAi] = useState<boolean>(true);
   const [isUpdatingBle, setIsUpdatingBle] = useState<boolean>(false);
 
   const isConnected = status === 'connected';
@@ -55,7 +56,7 @@ export function useDeviceSettings() {
       return;
     }
     try {
-      // El firmware actual dispara un pulso de confirmación al recalibrar (0x03)
+      // The current firmware fires a confirmation pulse when recalibrating (0x03)
       await recalibrate();
       Alert.alert('Haptic Sent', 'Confirmation pulse sent to your CorPost clip.');
     } catch {
@@ -64,44 +65,34 @@ export function useDeviceSettings() {
   };
 
   const handleUnpair = () => {
-    Alert.alert(
-      'Unpair Device',
-      'Disconnect your CorPost clip? To pair a different phone, press Button 2 on the hardware.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Unpair', style: 'destructive', onPress: () => disconnectDevice() },
-      ]
-    );
-  };
-
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Irreversible Action',
-      'This will permanently wipe all clinical telemetry, profile metrics, and synced clips.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Account',
-          style: 'destructive',
-          onPress: () => Alert.alert('Requested', 'Account deletion flow will connect to backend.'),
+    Alert.alert('Unpair Device', 'Remove this CorPost clip from your account?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Unpair',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await disconnectDevice();
+            await unlinkDevice();
+          } catch (error) {
+            Alert.alert('Device not unpaired', error instanceof Error ? error.message : 'Please try again.');
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   return {
     isConnected,
+    linkedDeviceId: user?.device_id ?? null,
     deviceInfo,
     latestReading,
     intervalSec,
     toleranceDeg,
-    allowAnonymousAi,
     isUpdatingBle,
-    setAllowAnonymousAi,
     handleSelectInterval,
     handleSelectTolerance,
     handleTestBuzz,
     handleUnpair,
-    handleDeleteAccount,
   };
 }

@@ -1,19 +1,22 @@
 import React from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useAuth } from '@/context/AuthContext';
 import { PlanSelectionScreen } from '@/screens/PlanSelectionScreen';
 
 export default function SelectPlanRoute() {
   const router = useRouter();
-  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+  const { isNewAccount, finishOnboarding } = useAuth();
 
   return (
     <PlanSelectionScreen
       onPlanConfirmed={() => {
-        if (returnTo) {
-          router.replace(returnTo as never);
-          return;
+        // After registering, continue to device setup. From settings, just go back
+        if (isNewAccount) {
+          finishOnboarding();
+          router.replace('/setup-ble');
+        } else {
+          router.back();
         }
-        router.replace('/setup-ble');
       }}
     />
   );

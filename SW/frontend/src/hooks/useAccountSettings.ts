@@ -1,77 +1,88 @@
 // src/hooks/useAccountSettings.ts
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert } from 'react-native';
+import { useAuth } from '@/context/AuthContext';
 import { useBle } from '@/context/BleContext';
 import { useUserProfile } from '@/context/UserProfileContext';
 import { userService } from '@/services/api/userService';
-import { PlanId } from '@/types/plan';
+import { validateUsername } from '@/validators/authValidators';
 
 export function useAccountSettings() {
   const { disconnectDevice } = useBle();
-  const profile = useUserProfile();
+  const { user, updateProfile } = useUserProfile();
+  const { logout } = useAuth();
 
-  const [usernameInput, setUsernameInput] = useState(profile.username);
+  const [usernameInput, setUsernameInput] = useState(user?.username ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState<PlanId>(profile.plan);
 
-  const [allowAnonymousAi, setAllowAi] = useState(false);
+  const showError = (title: string, error: unknown) =>
+    Alert.alert(title, error instanceof Error ? error.message : 'Please try again.');
 
-  useEffect(() => {
-    userService
-      .getMe()
-      .then((me) => setAllowAi(me.consent))
-      .catch(() => Alert.alert('AI Consent', 'Could not load your current setting.'));
-  }, []);
+  // Saved as soon as the switch changes
+  const setAllowAnonymousAi = (allowed: boolean) =>
+    updateProfile({ consent: allowed }).catch((e) => showError('AI Consent', e));
 
-  // Saved as soon as the switch changes; reverted if the server rejects it
-  const setAllowAnonymousAi = async (allowed: boolean) => {
-    setAllowAi(allowed);
-    try {
-      await userService.setAiConsent(allowed);
-    } catch {
-      setAllowAi(!allowed);
-      Alert.alert('AI Consent', 'Could not save your choice.');
-    }
-  };
-
-  const handleSaveProfile = () => {
-    const trimmed = usernameInput.trim();
-    if (!trimmed) {
-      Alert.alert('Invalid Username', 'Username cannot be empty.');
+  const handleSaveProfile = async () => {
+    const check = validateUsername(usernameInput);
+    if (!check.isValid) {
+      Alert.alert(check.errorTitle!, check.errorMessage);
       return;
     }
-    profile.updateUsername(trimmed);
-    profile.updatePlan(selectedPlan);
 
-    if (newPassword.trim()) {
-      if (newPassword.trim().length < 8) {
-        Alert.alert('Weak Password', 'New password must be at least 8 characters.');
-        return;
-      }
-      setCurrentPassword('');
-      setNewPassword('');
+    // TODO: password change. The backend returns new tokens that must be stored
+    if (newPassword) {
+      Alert.alert('Not available yet', 'Changing the password will be available soon.');
+      return;
     }
 
-    Alert.alert('Saved', 'Your account settings have been updated.');
+    try {
+      await updateProfile({ username: usernameInput.trim() });
+      Alert.alert('Saved', 'Your account settings have been updated.');
+    } catch (error) {
+      showError('Not saved', error);
+    }
   };
 
-  const handleUnlinkDevice = () => {
+  const handleDeleteData = () => {
     Alert.alert(
-      'Unlink Device',
-      'This will remove the linked CorPost clip from your account. You can pair a new one anytime from Home.',
+      'Delete My Data',
+      'This permanently deletes your posture readings and reports. Your account and linked device stay.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Unlink',
+          text: 'Delete Data',
           style: 'destructive',
           onPress: async () => {
             try {
-              await disconnectDevice();
-            } catch {
+              await userService.deleteData();
+              Alert.alert('Data Deleted', 'Your readings and reports have been deleted.');
+            } catch (error) {
+              showError('Data not deleted', error);
             }
-            profile.unlinkDevice();
-            Alert.alert('Device Unlinked', 'No device is currently linked to your account.');
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'This permanently deletes your account, readings and reports. It cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await userService.deleteAccount();
+              await disconnectDevice();
+              await logout();
+            } catch (error) {
+              showError('Account not deleted', error);
+            }
           },
         },
       ]
@@ -79,9 +90,8 @@ export function useAccountSettings() {
   };
 
   return {
-    email: profile.email,
-    linkedDeviceId: profile.linkedDeviceId,
-    allowAnonymousAi,
+    email: user?.email ?? '',
+    allowAnonymousAi: user?.consent ?? false,
     setAllowAnonymousAi,
     usernameInput,
     setUsernameInput,
@@ -89,9 +99,9 @@ export function useAccountSettings() {
     setCurrentPassword,
     newPassword,
     setNewPassword,
-    selectedPlan,
-    setSelectedPlan,
+    isPremium: user?.premium ?? false,
     handleSaveProfile,
-    handleUnlinkDevice,
+    handleDeleteData,
+    handleDeleteAccount,
   };
 }

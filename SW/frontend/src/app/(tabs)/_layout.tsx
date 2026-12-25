@@ -68,7 +68,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="sparkles-outline" size={size} color={color as string} />
           ),
-          tabBarLabel: ({ focused }) => <TabLabel label="AI Coach" focused={focused} />,
+          tabBarLabel: ({ focused }) => <TabLabel label="Insights" focused={focused} />,
         }}
       />
       <Tabs.Screen

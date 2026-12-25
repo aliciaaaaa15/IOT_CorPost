@@ -3,20 +3,30 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CORPOST_PLANS } from '@/constants/plan';
+import { ProfileStatus } from '@/components/ui/ProfileStatus';
 import { PlanCard } from '@/components/onboarding/PlanCard';
 import { usePlanSelection } from '@/hooks/usePlanSelection';
 import { PlanId } from '@/types/plan';
 
 interface PlanSelectionScreenProps {
   onPlanConfirmed: (planId: PlanId) => void;
-  onSkip?: () => void;
 }
 
-export function PlanSelectionScreen({ onPlanConfirmed, onSkip }: PlanSelectionScreenProps) {
-  const { selectedPlan, setSelectedPlan, handleConfirm, handleSkip } = usePlanSelection(
-    onPlanConfirmed,
-    onSkip
-  );
+export function PlanSelectionScreen({ onPlanConfirmed }: PlanSelectionScreenProps) {
+  const {
+    isProfileReady,
+    loadFailed,
+    reload,
+    currentPlan,
+    selectedPlan,
+    setSelectedPlan,
+    handleConfirm,
+    isSaving,
+  } = usePlanSelection(onPlanConfirmed);
+
+  if (!isProfileReady) {
+    return <ProfileStatus failed={loadFailed} onRetry={reload} />;
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
@@ -35,27 +45,18 @@ export function PlanSelectionScreen({ onPlanConfirmed, onSkip }: PlanSelectionSc
             key={plan.id}
             plan={plan}
             selected={selectedPlan === plan.id}
+            isCurrent={currentPlan === plan.id}
             onSelect={setSelectedPlan}
           />
         ))}
 
         <Pressable
           onPress={handleConfirm}
+          disabled={isSaving}
           className="bg-[#23458F] rounded-xl py-4 items-center mt-2 active:opacity-80"
         >
-          <Text className="text-white font-bold text-base">Continue with Selected Plan →</Text>
+          <Text className="text-white font-bold text-base">{isSaving ? 'Saving...' : 'Continue with Selected Plan →'}</Text>
         </Pressable>
-
-        {onSkip && (
-          <Pressable
-            onPress={handleSkip}
-            className="py-3 items-center mt-2 active:opacity-70"
-          >
-            <Text className="text-sm font-semibold text-[#475569]">
-              Continue with Free Plan
-            </Text>
-          </Pressable>
-        )}
       </ScrollView>
     </SafeAreaView>
   );

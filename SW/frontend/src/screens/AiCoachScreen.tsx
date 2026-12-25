@@ -3,7 +3,6 @@ import React from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useBle } from '@/context/BleContext';
 import { useAiCoach } from '@/hooks/useAiCoach';
 import { WeeklyCheckInCard } from '@/components/ai-coach/WeeklyCheckInCard';
 
@@ -12,12 +11,8 @@ interface AiCoachScreenProps {
 }
 
 export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
-  const { status, latestReading } = useBle();
   const { reflection, setReflection, isGenerating, handleVoiceMock, handleGenerateReport } =
     useAiCoach(onOpenReport);
-
-  const isConnected = status === 'connected';
-  const batteryText = latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : 'USB';
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={['top']}>
@@ -27,12 +22,6 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
           <Ionicons name="pulse" size={20} color="#173B82" />
           <Text className="text-lg font-extrabold text-[#173B82] ml-2">CorPost</Text>
         </View>
-        <View className="flex-row items-center gap-2">
-          <View className="bg-[#F1F5F9] px-3 py-1 rounded-full">
-            <Text className="text-xs font-bold text-[#101D35]">{batteryText}</Text>
-          </View>
-          <Ionicons name="bluetooth" size={18} color={isConnected ? '#2563EB' : '#94A3B8'} />
-        </View>
       </View>
 
       <ScrollView
@@ -40,13 +29,7 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        <View className="self-start bg-[#E2ECFF] px-3 py-1 rounded-full mb-2">
-          <Text className="text-[10px] font-bold tracking-wider text-[#173B82]">
-            ERGONOMIC INTELLIGENCE
-          </Text>
-        </View>
-
-        <Text className="text-2xl font-extrabold text-[#101D35]">Insights & AI Coach</Text>
+        <Text className="text-2xl font-extrabold text-[#101D35]">Insights</Text>
         <Text className="text-xs text-[#64748B] mt-1 mb-5">
           Data-driven ergonomic guidance and personalized weekly coaching.
         </Text>

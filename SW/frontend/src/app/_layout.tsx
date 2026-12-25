@@ -4,13 +4,14 @@ import React, { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
 import { UserProfileProvider } from '@/context/UserProfileContext';
 
 function RootNavigator() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, isNewAccount } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -28,9 +29,9 @@ function RootNavigator() {
 
     // With a session, the welcome and auth screens are skipped
     if (isAuthenticated && isPublicRoute) {
-      router.replace('/(tabs)/dashboard');
+      router.replace(isNewAccount ? '/select-plan' : '/(tabs)/dashboard');
     }
-  }, [isAuthenticated, isLoading, segments, router]);
+  }, [isAuthenticated, isLoading, isNewAccount, segments, router]);
 
   if (isLoading) {
     return (
@@ -56,6 +57,8 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
+      {/* The app is light, so the clock and battery icons must be dark */}
+      <StatusBar style="dark" />
       <AuthProvider>
         <UserProfileProvider>
           <RootNavigator />
