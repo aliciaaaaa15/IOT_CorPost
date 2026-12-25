@@ -22,13 +22,12 @@ function RootNavigator() {
       currentRoute === undefined || currentRoute === 'index' || currentRoute === 'auth';
 
     if (!isAuthenticated && !isPublicRoute) {
-      if (currentRoute !== 'auth') {
-        router.replace('/auth');
-      }
+      router.replace('/auth');
       return;
     }
 
-    if (isAuthenticated && currentRoute === 'auth') {
+    // With a session, the welcome and auth screens are skipped
+    if (isAuthenticated && isPublicRoute) {
       router.replace('/(tabs)/dashboard');
     }
   }, [isAuthenticated, isLoading, segments, router]);

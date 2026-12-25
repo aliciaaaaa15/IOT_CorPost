@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { evaluatePassword, validateRegister } from '@/validators/authValidators';
+import { getPasswordRules, validateRegister } from '@/validators/authValidators';
 import { useAuth } from '@/context/AuthContext';
 
 export function useRegisterForm(onRegisterSuccess: (name: string, email: string) => void) {
@@ -12,7 +12,7 @@ export function useRegisterForm(onRegisterSuccess: (name: string, email: string)
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { register } = useAuth();
 
-  const passwordStrength = evaluatePassword(password);
+  const passwordRules = getPasswordRules(password);
 
   const toggleShowPassword = () => setShowPassword((prev) => !prev);
   const togglePrivacy = () => setAcceptedPrivacy((prev) => !prev);
@@ -32,11 +32,7 @@ export function useRegisterForm(onRegisterSuccess: (name: string, email: string)
 
     try {
       // Match FastAPI RegisterInput snake_case schema
-      await register({
-        username: trimmedUserName,
-        email: trimmedEmail,
-        password,
-      });
+      await register({ username: trimmedUserName, email: trimmedEmail, password });
       onRegisterSuccess(trimmedUserName, trimmedEmail);
     } catch (error) {
       const message =
@@ -61,7 +57,7 @@ export function useRegisterForm(onRegisterSuccess: (name: string, email: string)
     toggleShowPassword,
     acceptedPrivacy,
     togglePrivacy,
-    passwordStrength,
+    passwordRules,
     handleSubmit,
     isSubmitting,
   };

@@ -23,7 +23,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
 
   return (
     <View className="bg-white rounded-2xl p-4 border border-[#E5EAF3] shadow-sm">
-      <FormLabel label="Email Address" hint="Registered email" />
+      <FormLabel label="Email Address" />
       <FormInput
         icon="mail-outline"
         placeholder="name@example.com"
@@ -33,7 +33,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         autoCapitalize="none"
       />
 
-      <FormLabel label="Password" hint="Your account password" />
+      <FormLabel label="Password" />
       <FormInput
         icon="lock-closed-outline"
         placeholder="Enter your password"

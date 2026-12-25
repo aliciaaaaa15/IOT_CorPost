@@ -56,11 +56,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (data: RegisterRequest): Promise<void> => {
     await authService.register(data);
-    // Persist onboarding gate before logging in so closing the app still forces /select-plan
-    await login({
-      email: data.email,
-      password: data.password,
-    });
+    try {
+      await login({ email: data.email, password: data.password });
+    } catch {
+      // The account already exists: registering again would fail
+      throw new Error('Your account was created. Please sign in from the Log In tab.');
+    }
   };
 
   const logout = async (): Promise<void> => {

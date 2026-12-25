@@ -1,5 +1,3 @@
-export type PasswordLevel = 'weak' | 'fair' | 'good' | 'strong';
-
 export interface ValidationResult {
   isValid: boolean;
   errorTitle?: string;
@@ -145,17 +143,16 @@ export function validatePassword(password: string): ValidationResult {
   return { isValid: true };
 }
 
-export function evaluatePassword(password: string): { score: number; level: PasswordLevel } {
-  let score = 0;
-  if (password.length >= PASSWORD_RULES.minLength && password.length <= PASSWORD_RULES.maxLength) {
-    score++;
-  }
-  if (/[A-Z]/.test(password)) score++;
-  if (/[a-z]/.test(password)) score++;
-  if (/[0-9]/.test(password)) score++;
-
-  const levels: PasswordLevel[] = ['weak', 'weak', 'fair', 'good', 'strong'];
-  return { score, level: levels[score] };
+// Requirements shown to the user while typing (validatePassword checks them all)
+export function getPasswordRules(password: string) {
+  const { minLength } = PASSWORD_RULES;
+  return [
+    {
+      label: `At least ${minLength} characters`,
+      met: password.length >= minLength,
+    },
+    { label: 'No spaces', met: password.length > 0 && !hasWhitespace(password) },
+  ];
 }
 
 export function validateLogin(email: string, password: string): ValidationResult {

@@ -60,9 +60,10 @@ if (!linkedDeviceId) {
         className="w-full bg-[#0754D8] rounded-xl py-4 items-center active:opacity-80"
       >
         <Text className="text-white font-bold text-base">Vincular dispositivo</Text>
-          </Pressable>
-    </SafeAreaView>
-  );
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={["top"]}>
@@ -171,5 +172,4 @@ if (!linkedDeviceId) {
       </ScrollView>
     </SafeAreaView>
   );
-}
 }

@@ -159,11 +159,15 @@ export class ApiClient {
         body: JSON.stringify({ refresh_token: tokens.refreshToken }),
       });
     } catch {
-      return null;
+      throw new ApiError(0, 'NETWORK_ERROR', 'Unable to connect to the server.');
     }
 
-    if (!response.ok) {
+    // Only a 401 means the session is over. Any other error keeps the tokens
+    if (response.status === 401) {
       return null;
+    }
+    if (!response.ok) {
+      throw await this.parseError(response);
     }
 
     const data = (await response.json()) as { access_token?: string };
