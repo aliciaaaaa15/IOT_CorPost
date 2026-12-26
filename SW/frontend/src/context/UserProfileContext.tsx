@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { userService, UserData, UserUpdate } from '@/services/api/userService';
+import { UserData, userService, UserUpdate } from '@/services/api/userService';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 interface UserProfileState {
   user: UserData | null;
@@ -32,7 +32,6 @@ export function UserProfileProvider({ children }: { children: React.ReactNode })
     if (isAuthenticated) {
       reload();
     } else {
-      userService.reset(); // TODO: remove with the placeholder
       setUser(null);
     }
   }, [isAuthenticated, reload]);

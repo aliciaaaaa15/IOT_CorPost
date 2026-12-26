@@ -1,8 +1,8 @@
 // src/hooks/useDeviceSettings.ts
-import { useState } from 'react';
-import { Alert } from 'react-native';
 import { useBle } from '@/context/BleContext';
 import { useUserProfile } from '@/context/UserProfileContext';
+import { useState } from 'react';
+import { Alert } from 'react-native';
 
 export function useDeviceSettings() {
   const {
@@ -65,21 +65,28 @@ export function useDeviceSettings() {
   };
 
   const handleUnpair = () => {
-    Alert.alert('Unpair Device', 'Remove this CorPost clip from your account?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Unpair',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await disconnectDevice();
-            await unlinkDevice();
-          } catch (error) {
-            Alert.alert('Device not unpaired', error instanceof Error ? error.message : 'Please try again.');
-          }
+    Alert.alert(
+      'Unpair Device',
+      'Remove this CorPost clip from your account? The readings stored for this clip will be deleted.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Unpair',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await disconnectDevice();
+              await unlinkDevice();
+            } catch (error) {
+              Alert.alert(
+                'Device not unpaired',
+                error instanceof Error ? error.message : 'Please try again.'
+              );
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   return {
