@@ -1,11 +1,11 @@
 // src/hooks/useAccountSettings.ts
-import { useState } from 'react';
-import { Alert } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
 import { useBle } from '@/context/BleContext';
 import { useUserProfile } from '@/context/UserProfileContext';
-import { userService } from '@/services/api/userService';
-import { validateUsername } from '@/validators/authValidators';
+import { userService, UserUpdate } from '@/services/api/userService';
+import { validatePassword, validateUsername } from '@/validators/authValidators';
+import { useState } from 'react';
+import { Alert } from 'react-native';
 
 export function useAccountSettings() {
   const { disconnectDevice } = useBle();
@@ -30,14 +30,31 @@ export function useAccountSettings() {
       return;
     }
 
-    // TODO: password change. The backend returns new tokens that must be stored
+    const changes: UserUpdate = {};
+    if (usernameInput.trim() !== user?.username) {
+      changes.username = usernameInput.trim();
+    }
+
     if (newPassword) {
-      Alert.alert('Not available yet', 'Changing the password will be available soon.');
+      const passwordCheck = validatePassword(newPassword);
+      if (!passwordCheck.isValid) {
+        Alert.alert(passwordCheck.errorTitle!, passwordCheck.errorMessage);
+        return;
+      }
+      changes.password = newPassword;
+    }
+
+    // PATCH /me needs at least one field
+    if (Object.keys(changes).length === 0) {
+      Alert.alert('Nothing to save', 'You have not changed anything.');
       return;
     }
 
     try {
-      await updateProfile({ username: usernameInput.trim() });
+      // userService stores the new tokens when the password changes, so the session stays open
+      await updateProfile(changes);
+      setCurrentPassword('');
+      setNewPassword('');
       Alert.alert('Saved', 'Your account settings have been updated.');
     } catch (error) {
       showError('Not saved', error);

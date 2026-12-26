@@ -1,7 +1,4 @@
 // src/services/ble/corpostBleService.ts
-import { PermissionsAndroid, Platform } from 'react-native';
-import { Buffer } from 'buffer';
-import { BleManager, Device, Subscription } from 'react-native-ble-plx';
 import { CORPOST_UUIDS } from '@/constants/ble';
 import { CorPostDeviceInfo, PostureReading } from '@/types/ble';
 import {
@@ -12,6 +9,9 @@ import {
   encodeUtcTimeBase64,
   encodeVibrationCommand,
 } from '@/utils/bleCodec';
+import { Buffer } from 'buffer';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { BleManager, Device, Subscription } from 'react-native-ble-plx';
 
 class CorPostBleService {
   private manager = new BleManager();
@@ -121,7 +121,7 @@ class CorPostBleService {
     // Older firmware may not expose the ID: the connection still works
     const deviceId = await connected
       .readCharacteristicForService(CORPOST_UUIDS.SERVICE, CORPOST_UUIDS.DEVICE_ID)
-      .then((c) => (c.value ? Buffer.from(c.value, 'base64').toString('ascii') : null))
+      .then((c) => (c.value ? Buffer.from(c.value, 'base64').toString('ascii').replace(/\0/g, '').trim().toUpperCase() : null))
       .catch(() => null);
 
     return {
