@@ -32,15 +32,20 @@ export function HomeScreen({ onOpenNotifications, onPairDevice }: HomeScreenProp
     disconnectDevice,
     recalibrate,
   } = useDashboardMetrics();
+  
+const { user, loadFailed, reload } = useUserProfile();
 
-  useEffect(() => {
-    checkExistingConnection();
-  }, [checkExistingConnection]);
+const triedAutoConnect = React.useRef(false);
+
+useEffect(() => {
+  if (!user?.device_id || triedAutoConnect.current) return;
+  triedAutoConnect.current = true;
+  checkExistingConnection(true);
+}, [user?.device_id, checkExistingConnection]);
 
   const batteryText =
     latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : "USB";
 
-const { user, loadFailed, reload } = useUserProfile();
 
 if (!user) {
     return <ProfileStatus failed={loadFailed} onRetry={reload} />;

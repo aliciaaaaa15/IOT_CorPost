@@ -32,7 +32,6 @@ export function UserProfileProvider({ children }: { children: React.ReactNode })
     if (isAuthenticated) {
       reload();
     } else {
-      userService.reset(); // TODO: remove with the placeholder
       setUser(null);
     }
   }, [isAuthenticated, reload]);
