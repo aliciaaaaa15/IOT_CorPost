@@ -1,4 +1,4 @@
-// src/constants/plans.ts
+// src/constants/plan.ts
 import { PlanOption } from '@/types/plan';
 
 export const CORPOST_PLANS: PlanOption[] = [

@@ -7,6 +7,7 @@ import { useBle } from '@/context/BleContext';
 import { SectionHeader } from '@/components/settings/SectionHeader';
 import { SettingsLink } from '@/components/settings/SettingsLink';
 import { SubscriptionStoreCard } from '@/components/settings/SubscriptionStoreCard';
+import { AppHeader } from '@/components/ui/AppHeader';
 
 type SettingsScreenProps = {
   onOpenAccountSettings: () => void;
@@ -49,13 +50,7 @@ export function SettingsScreen({ onOpenAccountSettings, onOpenDeviceSettings }: 
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={['top']}>
-      {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-5 py-3 bg-white border-b border-[#E2E8F0]">
-        <View className="flex-row items-center">
-          <Ionicons name="pulse" size={20} color="#173B82" />
-          <Text className="text-lg font-extrabold text-[#173B82] ml-2">CorPost</Text>
-        </View>
-      </View>
+      <AppHeader />
 
       <ScrollView
         className="flex-1 px-5 pt-5"

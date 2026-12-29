@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { percent } from '@/hooks/useStats';
 import { statsService, StatsGroupBy, StatsPoint } from '@/services/api/statsService';
-import { HistoryPeriod, HourlyBarData, TimelineEvent } from '@/types/history';
+import { HistoryPeriod, HourlyBarData } from '@/types/history';
 
 const PERIOD_META: Record<HistoryPeriod, { groupBy: StatsGroupBy; chartTitle: string }> = {
   day: { groupBy: 'hour', chartTitle: 'Hourly Posture Breakdown' },
@@ -24,10 +24,10 @@ function endOfDay(d: Date): Date {
   return out;
 }
 
-// Lunes como inicio de semana
+// Weeks start on Monday
 function startOfWeek(d: Date): Date {
   const out = startOfDay(d);
-  const day = out.getDay(); // 0 = dom, 1 = lun
+  const day = out.getDay(); // 0 = Sun, 1 = Mon
   const diff = day === 0 ? -6 : 1 - day;
   out.setDate(out.getDate() + diff);
   return out;
@@ -94,31 +94,6 @@ function formatDateLabel(period: HistoryPeriod, anchor: Date): string {
   return `${MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}`;
 }
 
-// TODO: GET /stats has no events, so the timeline is still sample data
-const MOCK_TIMELINE: TimelineEvent[] = [
-  {
-    id: '1',
-    type: 'slouch',
-    title: 'Slouch detected (16° deviation)',
-    subtitle: 'Corrected in 12s via silent haptic buzz',
-    time: '16:15',
-  },
-  {
-    id: '2',
-    type: 'walking',
-    title: 'Movement break (Walking)',
-    subtitle: 'Tracking auto-paused for 8 mins',
-    time: '15:30',
-  },
-  {
-    id: '3',
-    type: 'sitting',
-    title: 'Prolonged sitting alert',
-    subtitle: 'Micro-stretch completed',
-    time: '14:10',
-  },
-];
-
 export function useHistoryAnalytics() {
   const [period, setPeriod] = useState<HistoryPeriod>('day');
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -130,7 +105,7 @@ export function useHistoryAnalytics() {
 
   const { groupBy, chartTitle } = PERIOD_META[period];
 
-  // Buscar la fecha de la primera lectura registrada (para limitar el botón "<")
+  // Find the date of the first stored reading (limits the "<" button)
   useEffect(() => {
     let active = true;
     const earliest = new Date('2025-01-01T00:00:00Z');
@@ -142,7 +117,7 @@ export function useHistoryAnalytics() {
         setMinDate(startOfMonth(firstMonth));
       })
       .catch(() => {
-        // Si no hay datos o falla, mantenemos hoy como mínimo
+        // With no data or on failure, today stays as the minimum
       });
     return () => {
       active = false;
@@ -194,7 +169,11 @@ export function useHistoryAnalytics() {
       const next = new Date(prev);
       if (period === 'day') next.setDate(next.getDate() + direction);
       else if (period === 'week') next.setDate(next.getDate() + 7 * direction);
-      else next.setMonth(next.getMonth() + direction);
+      else {
+        // Go to day 1 first: setMonth on the 29th-31st can overflow into another month
+        next.setDate(1);
+        next.setMonth(next.getMonth() + direction);
+      }
 
       if (next > new Date()) return new Date();
       if (next < minDate) return minDate;
@@ -204,7 +183,7 @@ export function useHistoryAnalytics() {
 
   const handleSelectPeriod = (nextPeriod: HistoryPeriod) => {
     setPeriod(nextPeriod);
-    setSelectedDate(new Date()); // al cambiar de vista volvemos al día/semana/mes actual
+    setSelectedDate(new Date()); // changing the view goes back to the current day/week/month
   };
 
   const totalReadings = series.reduce((sum, p) => sum + p.total_readings, 0);
@@ -215,7 +194,7 @@ export function useHistoryAnalytics() {
   series: StatsPoint[],
   groupBy: StatsGroupBy
 ): HourlyBarData[] {
-  // Mapa rápido por clave de fecha local para cruzar con lo que devuelve el backend
+  // Index the backend points by local date key
   const byKey = new Map<string, StatsPoint>();
   for (const p of series) {
     const d = new Date(p.start);
@@ -252,7 +231,7 @@ export function useHistoryAnalytics() {
       });
     }
   } else {
-    // month: todas las semanas que tocan el mes seleccionado
+    // month: every week that overlaps the selected month
     const first = startOfMonth(anchor);
     const last = endOfMonth(anchor);
     let cursor = startOfWeek(first);
@@ -294,6 +273,5 @@ export function useHistoryAnalytics() {
     bars: buildFullBars(period, selectedDate, series, groupBy),
     isLoading,
     error,
-    timeline: MOCK_TIMELINE,
   };
 }

@@ -47,7 +47,7 @@ export function ClipShiftAlertCard({
           in 3 seconds.
         </Text>
 
-        {/* Comparativa Baseline vs Shift */}
+        {/* Baseline vs shift comparison */}
         <View className="bg-[#F4F7FD] rounded-xl p-3 flex-row items-center justify-around mb-4">
           <View className="items-center">
             <Text className="text-[10px] text-[#64748B]">Prior Baseline</Text>

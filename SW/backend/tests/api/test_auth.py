@@ -104,6 +104,6 @@ class TestRefresh:
         assert r.status_code == 401
 
     def test_revoked_after_password_change(self, client, tokens, auth_headers):
-        client.patch("/me", json={"password": "NewSecret456"}, headers=auth_headers)
+        client.patch("/me", json={"password": "NewSecret456", "current_password": "Secret123"}, headers=auth_headers)
         r = client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
         assert r.status_code == 401

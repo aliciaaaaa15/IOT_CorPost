@@ -40,7 +40,7 @@ export function DisconnectedAlertCard({
           automatically when back in range.
         </Text>
 
-        {/* Barra de auto-reconexión */}
+        {/* Auto-reconnect bar */}
         <View className="bg-[#F4F7FD] rounded-xl p-3 flex-row items-center justify-between mb-4">
           <View className="flex-row items-center flex-1 mr-3">
             <Ionicons name="sync-outline" size={16} color="#2563EB" />

@@ -16,7 +16,7 @@ export interface PostureReading {
   pitch_deg: number;
   roll_deg: number;
   status: PostureStatus;
-  batt_pct: number | null; // null cuando llega 0xFF (PoC por USB)
+  batt_pct: number | null; // null when 0xFF arrives (PoC on USB)
   ts: number;
 }
 

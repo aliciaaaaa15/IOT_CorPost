@@ -1,7 +1,4 @@
-// PLACEHOLDER: the user endpoints are NOT connected. Nothing here talks to the backend.
-// TODO: replace each function body with the real call (the endpoint is noted on each one),
-// keeping the names and return types so the rest of the app does not change.
-// The fake data lives in memory: it is lost when the app is closed or the user logs out.
+// Endpoints of the logged-in user (/me)
 import { tokenStorage } from '@/services/storage/tokenStorage';
 import { api } from './client';
 
@@ -17,6 +14,7 @@ export interface UserData {
 // PATCH /me: at least one field is required
 export type UserUpdate = Partial<Pick<UserData, 'username' | 'premium' | 'consent'>> & {
   password?: string;
+  current_password?: string; // required when password is sent
 };
 
 // PATCH /me also returns fresh tokens, but only when the password was changed
@@ -52,6 +50,6 @@ export const userService = {
   // DELETE /me: removes the account and everything related
   deleteAccount: (): Promise<void> => api.delete<void>('/me'),
 
-  // DELETE /me/data: removes readings, cached insights and reports (the account stays)
+  // DELETE /me/data: removes readings and reports (the account stays)
   deleteData: (): Promise<void> => api.delete<void>('/me/data'),
 };

@@ -1,30 +1,30 @@
 ﻿<#
 .SYNOPSIS
-    Arranca el backend de CorPost: Docker + TimescaleDB + migraciones + FastAPI.
+    Starts the CorPost backend: Docker + TimescaleDB + migrations + FastAPI.
 
 .DESCRIPTION
-    Se puede ejecutar desde cualquier carpeta: el script entra solo en SW/backend.
+    It can be run from any folder: the script moves into SW/backend by itself.
 
-    Modo normal (por defecto):
-        TimescaleDB y la API corren en contenedores. Las migraciones de Alembic
-        se aplican solas al arrancar el contenedor del backend.
+    Normal mode (default):
+        TimescaleDB and the API run in containers. Alembic migrations are
+        applied automatically when the backend container starts.
 
-    Modo -Dev:
-        Solo la base de datos corre en Docker. FastAPI corre en tu PC con
-        recarga automatica al guardar cambios (para programar). Se queda en
-        primer plano; con Ctrl+C se para.
+    -Dev mode:
+        Only the database runs in Docker. FastAPI runs on your PC and reloads
+        when you save changes (for development). It stays in the foreground;
+        stop it with Ctrl+C.
 
-    Modo -Stop:
-        Para los contenedores (los datos se conservan en el volumen).
+    -Stop mode:
+        Stops the containers (the data is kept in the volume).
 
 .EXAMPLE
-    .\SW\start-backend.ps1               # todo en Docker
-    .\SW\start-backend.ps1 -Dev          # BD en Docker + API local con --reload
-    .\SW\start-backend.ps1 -Stop         # parar todo
-    .\SW\start-backend.ps1 -NoBrowser    # no abrir http://localhost:8000/docs
+    .\SW\backend\start-backend.ps1               # everything in Docker
+    .\SW\backend\start-backend.ps1 -Dev          # database in Docker + local API with --reload
+    .\SW\backend\start-backend.ps1 -Stop         # stop everything
+    .\SW\backend\start-backend.ps1 -NoBrowser    # do not open http://localhost:8000/docs
 
 .NOTES
-    Si Windows bloquea el script (politica de ejecucion), lanzalo asi:
+    If Windows blocks the script (execution policy), run it like this:
     powershell -ExecutionPolicy Bypass -File .\start-backend.ps1
 #>
 [CmdletBinding()]
@@ -36,7 +36,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# 1) Entrar en la carpeta del backend (la del propio script), sea cual sea desde donde se lance
+# 1) Move into the backend folder (the one with this script), wherever it is launched from
 Set-Location -Path $PSScriptRoot
 
 $ApiPort = if ($env:API_PORT) { $env:API_PORT } else { '8000' }
@@ -46,10 +46,10 @@ function Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Ok([string]$msg)   { Write-Host "    $msg" -ForegroundColor Green }
 function Warn([string]$msg) { Write-Host "    $msg" -ForegroundColor Yellow }
 
-# Ejecuta un programa externo y falla si devuelve error
+# Runs an external program and throws if it returns an error
 function Run([string]$exe, [string[]]$arguments) {
     & $exe @arguments
-    if ($LASTEXITCODE -ne 0) { throw "Ha fallado: $exe $($arguments -join ' ')" }
+    if ($LASTEXITCODE -ne 0) { throw "Failed: $exe $($arguments -join ' ')" }
 }
 
 function Test-Docker {
@@ -66,99 +66,99 @@ function Wait-Until([scriptblock]$check, [int]$timeoutSec, [string]$what) {
         try { if (& $check) { return $true } } catch { }
         Start-Sleep -Seconds 2
     }
-    Warn "Tiempo agotado esperando: $what"
+    Warn "Timed out waiting for: $what"
     return $false
 }
 
 # ---------------------------------------------------------------- Parar
 if ($Stop) {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue) -or -not (Test-Docker)) {
-        Warn 'Docker no esta en marcha: no hay contenedores que parar.'
+        Warn 'Docker is not running: there are no containers to stop.'
         return
     }
-    Step 'Parando contenedores (docker compose down)'
+    Step 'Stopping containers (docker compose down)'
     Run docker @('compose', 'down')
-    Ok 'Parado. Los datos se conservan. Para borrarlos tambien: docker compose down -v'
+    Ok 'Stopped. The data is kept. To delete it too: docker compose down -v'
     return
 }
 
 # ---------------------------------------------------------------- Docker
-Step 'Comprobando Docker'
+Step 'Checking Docker'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw 'No encuentro el comando "docker". Instala Docker Desktop.'
+    throw 'The "docker" command was not found. Install Docker Desktop.'
 }
 if (-not (Test-Docker)) {
     $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
     if (Test-Path $desktop) {
-        Warn 'Docker no esta en marcha: arrancando Docker Desktop (puede tardar un minuto)...'
+        Warn 'Docker is not running: starting Docker Desktop (it may take a minute)...'
         Start-Process $desktop
-        if (-not (Wait-Until { Test-Docker } 180 'que Docker este listo')) {
-            throw 'Docker no ha arrancado. Abre Docker Desktop a mano y vuelve a lanzar el script.'
+        if (-not (Wait-Until { Test-Docker } 180 'Docker to be ready')) {
+            throw 'Docker did not start. Open Docker Desktop manually and run the script again.'
         }
     } else {
-        throw 'Docker no esta en marcha. Abre Docker Desktop y vuelve a lanzar el script.'
+        throw 'Docker is not running. Open Docker Desktop and run the script again.'
     }
 }
-Ok 'Docker listo'
+Ok 'Docker ready'
 
 # ---------------------------------------------------------------- .env
 if (-not (Test-Path '.env')) {
     if (Test-Path '.env.example') {
         Copy-Item '.env.example' '.env'
-        Warn 'No existia .env: creado a partir de .env.example'
+        Warn '.env did not exist: created from .env.example'
     } else {
-        throw 'Falta el archivo .env (y no hay .env.example).'
+        throw 'The .env file is missing (and there is no .env.example).'
     }
 }
 
 if ($Dev) {
     # ------------------------------------------------------------ Modo desarrollo
-    Step 'Base de datos en Docker (sin el contenedor del backend)'
-    Run docker @('compose', 'stop', 'backend')   # libera el puerto $ApiPort para uvicorn local
+    Step 'Database in Docker (without the backend container)'
+    Run docker @('compose', 'stop', 'backend')   # frees port $ApiPort for the local uvicorn
     Run docker @('compose', 'up', '-d', 'db')
     $dbId = (docker compose ps -q db)
-    if (-not (Wait-Until { (docker inspect --format '{{.State.Health.Status}}' $dbId) -eq 'healthy' } 90 'la base de datos')) {
-        throw 'La base de datos no ha llegado a estar lista.'
+    if (-not (Wait-Until { (docker inspect --format '{{.State.Health.Status}}' $dbId) -eq 'healthy' } 90 'the database')) {
+        throw 'The database never became ready.'
     }
-    Ok 'Base de datos lista (localhost:5432)'
+    Ok 'Database ready (localhost:5432)'
 
-    Step 'Entorno virtual y dependencias'
+    Step 'Virtual environment and dependencies'
     if (-not (Test-Path '.\.venv\Scripts\python.exe')) {
         Run python @('-m', 'venv', '.venv')
-        Ok 'Entorno virtual creado'
+        Ok 'Virtual environment created'
     }
     $py = '.\.venv\Scripts\python.exe'
     Run $py @('-m', 'pip', 'install', '-q', '-r', 'requirements.txt')
-    Ok 'Dependencias al dia'
+    Ok 'Dependencies up to date'
 
-    Step 'Migraciones (alembic upgrade head)'
+    Step 'Migrations (alembic upgrade head)'
     Run $py @('-m', 'alembic', 'upgrade', 'head')
 
-    Step "FastAPI en local con recarga automatica: $BaseUrl/docs   (Ctrl+C para parar)"
+    Step "Local FastAPI with auto-reload: $BaseUrl/docs   (Ctrl+C to stop)"
     if (-not $NoBrowser) { Start-Process "$BaseUrl/docs" }
     & $py -m uvicorn app.main:app --reload --port $ApiPort
     return
 }
 
 # ---------------------------------------------------------------- Modo normal (todo en Docker)
-Step 'Construyendo y levantando base de datos + backend (docker compose up -d --build)'
+Step 'Building and starting database + backend (docker compose up -d --build)'
 Run docker @('compose', 'up', '-d', '--build')
 
-Step 'Esperando a que la API responda (incluye migraciones)'
+Step 'Waiting for the API to respond (includes migrations)'
 $ready = Wait-Until {
     (Invoke-WebRequest -UseBasicParsing "$BaseUrl/health/db" -TimeoutSec 3).StatusCode -eq 200
-} 90 'la API'
+} 90 'the API'
 if (-not $ready) {
-    Warn 'La API no responde. Ultimas lineas del log del backend:'
+    Warn 'The API is not responding. Last lines of the backend log:'
     docker compose logs --tail 25 backend
-    throw 'El backend no ha arrancado.'
+    throw 'The backend did not start.'
 }
 
-Step 'Backend en marcha'
+Step 'Backend running'
 docker compose ps
 Ok "API:   $BaseUrl/health"
 Ok "Docs:  $BaseUrl/docs"
 Write-Host ''
-Write-Host '    Ver logs:  docker compose logs -f backend'
-Write-Host '    Parar:     .\start-backend.ps1 -Stop'
+Write-Host '    View logs:  docker compose logs -f backend'
+Write-Host '    Stop:      .\start-backend.ps1 -Stop'
 if (-not $NoBrowser) { Start-Process "$BaseUrl/docs" }

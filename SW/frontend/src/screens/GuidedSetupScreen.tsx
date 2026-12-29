@@ -2,12 +2,13 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useGuidedSetup } from '@/hooks/useGuidedSetup';
 import { SetupStepper } from '@/components/ble/SetupStepper';
 import { DeviceConnectionCard } from '@/components/ble/DeviceConnectionCard';
 import { PlacementGuideCard } from '@/components/ble/PlacementGuideCard';
 import { CalibrationCard } from '@/components/ble/CalibrationCard';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
 
 interface GuidedSetupScreenProps {
   onFinish: () => void;
@@ -29,27 +30,11 @@ export function GuidedSetupScreen({ onFinish }: GuidedSetupScreenProps) {
     handleCalibrate,
   } = useGuidedSetup();
 
-  const batteryText = latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : 'USB';
-
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
-      {/* Header */}
-      <View className="flex-row items-center justify-between px-5 py-3 bg-white border-b border-[#E2E8F0]">
-        <View className="flex-row items-center">
-          <Ionicons name="pulse" size={20} color="#173B82" />
-          <Text className="text-lg font-extrabold text-[#101D35] ml-2">CorPost-BLE</Text>
-        </View>
-        <View className="flex-row items-center gap-2">
-          <View className={`px-3 py-1 rounded-full ${isConnected ? 'bg-[#E2ECFF]' : 'bg-slate-100'}`}>
-            <Text className={`text-xs font-semibold ${isConnected ? 'text-[#2563EB]' : 'text-[#64748B]'}`}>
-              {isConnected ? 'Active' : 'Offline'}
-            </Text>
-          </View>
-          <View className="bg-slate-100 px-3 py-1 rounded-full">
-            <Text className="text-xs font-semibold text-[#475569]">{batteryText}</Text>
-          </View>
-        </View>
-      </View>
+      <AppHeader>
+        <DeviceStatusPills />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-5"

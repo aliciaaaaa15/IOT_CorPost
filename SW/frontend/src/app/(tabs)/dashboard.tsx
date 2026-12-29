@@ -1,4 +1,4 @@
-// src/app/(tabs)/index.tsx
+// src/app/(tabs)/dashboard.tsx
 import React from 'react';
 import { useRouter } from 'expo-router';
 import { HomeScreen } from '@/screens/HomeScreen';

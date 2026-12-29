@@ -9,7 +9,7 @@ export function useDashboardMetrics() {
   const isConnected = ble.status === 'connected';
   const angleDeg = ble.latestReading?.angle_deg ?? 0;
 
-  // Posición porcentual (0% a 100%) en la barra de -20° a +20°
+  // Position (0% to 100%) on the -20° to +20° bar
   const clampedAngle = Math.max(-20, Math.min(20, angleDeg));
   const markerPercent = ((clampedAngle + 20) / 40) * 100;
 
