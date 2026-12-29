@@ -15,11 +15,6 @@ const features = [
     detail: "Lightweight, adhesive-free design that attaches to any collar (or optional under-shirt harness)..",
   },
   {
-    icon: "walk" as const,
-    title: "Smart Movement Awareness",
-    detail: "Knows when you are walking or stretching so it never buzzes by mistake.",
-  },
-  {
     icon: "battery-charging" as const,
     title: "Up to 3 Weeks of Battery",
     detail: "Charge via USB-C and focus on your day without daily charging anxiety.",
@@ -95,10 +90,9 @@ interface FeatureCardProps {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   detail: string;
-  badge: string;
 }
 
-function FeatureCard({ icon, title, detail, badge }: FeatureCardProps) {
+function FeatureCard({ icon, title, detail }: FeatureCardProps) {
   return (
     <View className="rounded-2xl border border-[#E1E5EF] bg-white p-3 shadow-sm">
       <View className="mb-1.5 flex-row items-center">

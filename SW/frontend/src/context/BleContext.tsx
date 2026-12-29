@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import { corpostBleService } from "@/services/ble/corpostBleService";
+import { ApiError } from "@/services/api/apiClient";
 import {
   readingsService,
   toBatchPayload,
@@ -21,6 +22,14 @@ import {
 const MAX_BATCH_READINGS = 20;
 const FLUSH_THRESHOLD = 5;
 const FLUSH_INTERVAL_MS = 10_000;
+const MAX_PENDING_READINGS = 1000; // oldest readings are dropped beyond this
+// Invalid data or no linked device: sending the same batch again cannot succeed
+const PERMANENT_ERROR_STATUSES = [400, 409, 422];
+
+// Removes the oldest readings so the queue cannot grow without limit
+function trimQueue(queue: HWCompletePayload[]) {
+  queue.splice(0, Math.max(0, queue.length - MAX_PENDING_READINGS));
+}
 
 interface BleContextValue {
   status: BleConnectionStatus;
@@ -57,11 +66,20 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
     isFlushingRef.current = true;
     const batch = pendingReadingsRef.current.splice(0, MAX_BATCH_READINGS);
     try {
-      await readingsService.storeBatch(batch);
+      const { rejected } = await readingsService.storeBatch(batch);
+      if (rejected.length > 0) {
+        // Count per error code, e.g. { READING_ANGLE_OUT_OF_RANGE: 2 }
+        const byCode: Record<string, number> = {};
+        for (const { code } of rejected) byCode[code] = (byCode[code] ?? 0) + 1;
+        console.warn(`[BLE] ${rejected.length} lecturas rechazadas por el backend:`, byCode);
+      }
     } catch (err) {
       console.warn("[BLE] Error subiendo lecturas a /readings/batch:", err);
-      // Reencolamos para no perderlas
-      pendingReadingsRef.current.unshift(...batch);
+      // Network, session and server errors are temporary: requeue the batch
+      if (!(err instanceof ApiError && PERMANENT_ERROR_STATUSES.includes(err.status))) {
+        pendingReadingsRef.current.unshift(...batch);
+        trimQueue(pendingReadingsRef.current);
+      }
     } finally {
       isFlushingRef.current = false;
     }
@@ -79,6 +97,7 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
       setLatestReading(reading);
       setStatus((prev) => (prev === "connected" ? prev : "connected"));
       pendingReadingsRef.current.push(toBatchPayload(reading));
+      trimQueue(pendingReadingsRef.current);
       if (pendingReadingsRef.current.length >= FLUSH_THRESHOLD) {
         flushReadings();
       }

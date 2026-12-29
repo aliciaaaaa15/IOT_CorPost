@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAiCoach } from '@/hooks/useAiCoach';
 import { WeeklyCheckInCard } from '@/components/ai-coach/WeeklyCheckInCard';
+import { AppHeader } from '@/components/ui/AppHeader';
 
 interface AiCoachScreenProps {
   onOpenReport: () => void;
@@ -16,13 +17,7 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={['top']}>
-      {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-5 py-3 bg-white border-b border-[#E2E8F0]">
-        <View className="flex-row items-center">
-          <Ionicons name="pulse" size={20} color="#173B82" />
-          <Text className="text-lg font-extrabold text-[#173B82] ml-2">CorPost</Text>
-        </View>
-      </View>
+      <AppHeader />
 
       <ScrollView
         className="flex-1 px-5 pt-5"

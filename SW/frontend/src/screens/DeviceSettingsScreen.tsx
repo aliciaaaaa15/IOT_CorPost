@@ -1,10 +1,12 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { useBle } from '@/context/BleContext';
 import { useDeviceSettings } from '@/hooks/useDeviceSettings';
 import { HardwareControlsCard } from '@/components/settings/HardwareControlsCard';
 import { DeviceInfoCard } from '@/components/settings/DeviceInfoCard';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
 
 interface DeviceSettingsScreenProps {
   onBack: () => void;
@@ -23,19 +25,19 @@ export function DeviceSettingsScreen({ onBack, onPairDevice }: DeviceSettingsScr
     handleUnpair,
   } = useDeviceSettings();
 
+  const { status } = useBle();
   const batteryText =
-    latestReading?.batt_pct != null ? `${latestReading.batt_pct}% (Optimal)` : 'USB Power';
+    status !== 'connected' || !latestReading
+      ? '--'
+      : latestReading.batt_pct != null
+        ? `${latestReading.batt_pct}% (Optimal)`
+        : 'USB Power';
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white border-b border-[#E2E8F0]">
-        <Pressable onPress={onBack} className="flex-row items-center py-1 pr-2">
-          <Ionicons name="arrow-back" size={20} color="#173B82" />
-          <Text className="text-xs font-bold text-[#173B82] ml-1">Settings</Text>
-        </Pressable>
-        <Text className="text-sm font-extrabold text-[#101D35]">Device Settings</Text>
-        <View className="w-16" />
-      </View>
+      <AppHeader title="Device Settings" onBack={onBack}>
+        <DeviceStatusPills />
+      </AppHeader>
 
       <ScrollView className="flex-1 px-5 pt-5" contentContainerClassName="pb-10">
         {linkedDeviceId ? (

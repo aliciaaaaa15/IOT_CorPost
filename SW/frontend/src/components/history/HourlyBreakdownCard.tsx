@@ -1,7 +1,6 @@
 // src/components/history/HourlyBreakdownCard.tsx
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { HistoryPeriod, HourlyBarData } from '@/types/history';
 
 interface HourlyBreakdownCardProps {
@@ -51,18 +50,10 @@ export function HourlyBreakdownCard({
       </View>
 
       {/* Legend */}
-      <View className="flex-row flex-wrap gap-2 mb-3">
+      <View className="flex-row flex-wrap gap-2 mb-5">
         <LegendPill color="bg-[#0754D8]" label="Good Posture (<10°)" />
         <LegendPill color="bg-[#B91C1C]" label="Slouching (>10°)" />
-        <LegendPill color="bg-[#CBD5E1]" label="Walking / Movement" />
-      </View>
-
-      {/* Movement notice */}
-      <View className="bg-[#EEF3FF] rounded-xl p-3 mb-5 flex-row items-start">
-        <Ionicons name="information-circle-outline" size={16} color="#2563EB" />
-        <Text className="text-[11px] text-[#475569] ml-2 flex-1 leading-4">
-          Walking pauses tracking so steps are not penalized.
-        </Text>
+        <LegendPill color="bg-[#CBD5E1]" label="Not measured" />
       </View>
 
       {/* Stacked bars */}

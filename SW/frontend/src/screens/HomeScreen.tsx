@@ -11,6 +11,9 @@ import { WeeklyReflectionBanner } from "@/components/dashboard/WeeklyReflectionB
 import { LivePostureCard } from "@/components/dashboard/LivePostureCard";
 import { useUserProfile } from "@/context/UserProfileContext";
 import { ProfileStatus } from "@/components/ui/ProfileStatus";
+import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
+import { HeaderIconButton } from '@/components/ui/HeaderIconButton';
 
 interface HomeScreenProps {
   onOpenNotifications: () => void;
@@ -43,9 +46,6 @@ useEffect(() => {
   checkExistingConnection(true);
 }, [user?.device_id, checkExistingConnection]);
 
-  const batteryText =
-    latestReading?.batt_pct != null ? `${latestReading.batt_pct}%` : "USB";
-
 
 if (!user) {
     return <ProfileStatus failed={loadFailed} onRetry={reload} />;
@@ -77,51 +77,21 @@ if (!user) {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={["top"]}>
-      {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-5 py-3 bg-white border-b border-[#E2E8F0]">
-        <View className="flex-row items-center">
-          <Ionicons name="pulse" size={20} color="#173B82" />
-          <Text className="text-lg font-extrabold text-[#173B82] ml-2">
-            CorPost
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-2">
-          <View className="flex-row items-center bg-[#F1F5F9] px-3 py-1 rounded-full">
-            <View
-              className={`w-2 h-2 rounded-full mr-1.5 ${
-                isConnected ? "bg-emerald-500" : "bg-slate-400"
-              }`}
-            />
-            <Text className="text-xs font-bold text-[#101D35]">
-              {batteryText}
-            </Text>
-            <Ionicons
-              name="bluetooth"
-              size={12}
-              color="#2563EB"
-              style={{ marginLeft: 4 }}
-            />
-          </View>
-          <Pressable
-            onPress={recalibrate}
-            disabled={!isConnected}
-            className="w-8 h-8 rounded-full bg-[#EEF3FF] items-center justify-center"
-          >
-            <Ionicons
-              name="locate-outline"
-              size={17}
-              color={isConnected ? "#173B82" : "#94A3B8"}
-            />
-          </Pressable>
-          <Pressable
-            onPress={onOpenNotifications}
-            className="w-8 h-8 rounded-full bg-[#EEF3FF] items-center justify-center relative active:opacity-80"
-          >
-            <Ionicons name="notifications-outline" size={17} color="#173B82" />
-            <View className="w-2 h-2 rounded-full bg-[#DC2626] absolute top-1.5 right-1.5" />
-          </Pressable>
-        </View>
-      </View>
+      <AppHeader>
+        <DeviceStatusPills />
+        <HeaderIconButton
+          icon="locate-outline"
+          label="Recalibrate"
+          onPress={recalibrate}
+          disabled={!isConnected}
+        />
+        <HeaderIconButton
+          icon="notifications-outline"
+          label="Notifications"
+          onPress={onOpenNotifications}
+          showDot
+        />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-5"
@@ -133,11 +103,6 @@ if (!user) {
           <Text className="text-2xl font-extrabold text-[#173B82]">
             Hello, {user.username}
           </Text>
-          <View className="bg-[#E2ECFF] px-3 py-1 rounded-full">
-            <Text className="text-xs font-bold text-[#2563EB]">
-              • {isConnected ? "Live Session" : "Offline"}
-            </Text>
-          </View>
         </View>
         <Text className="text-[10px] font-bold tracking-wider text-[#64748B] mb-4">
           SPINAL SAGITTAL POSTURE • T1-T12 THORACIC SEGMENT

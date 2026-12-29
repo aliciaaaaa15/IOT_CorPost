@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { percent } from '@/hooks/useStats';
 import { statsService, StatsGroupBy, StatsPoint } from '@/services/api/statsService';
-import { HistoryPeriod, HourlyBarData, TimelineEvent } from '@/types/history';
+import { HistoryPeriod, HourlyBarData } from '@/types/history';
 
 const PERIOD_META: Record<HistoryPeriod, { groupBy: StatsGroupBy; chartTitle: string }> = {
   day: { groupBy: 'hour', chartTitle: 'Hourly Posture Breakdown' },
@@ -94,31 +94,6 @@ function formatDateLabel(period: HistoryPeriod, anchor: Date): string {
   return `${MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}`;
 }
 
-// TODO: GET /stats has no events, so the timeline is still sample data
-const MOCK_TIMELINE: TimelineEvent[] = [
-  {
-    id: '1',
-    type: 'slouch',
-    title: 'Slouch detected (16° deviation)',
-    subtitle: 'Corrected in 12s via silent haptic buzz',
-    time: '16:15',
-  },
-  {
-    id: '2',
-    type: 'walking',
-    title: 'Movement break (Walking)',
-    subtitle: 'Tracking auto-paused for 8 mins',
-    time: '15:30',
-  },
-  {
-    id: '3',
-    type: 'sitting',
-    title: 'Prolonged sitting alert',
-    subtitle: 'Micro-stretch completed',
-    time: '14:10',
-  },
-];
-
 export function useHistoryAnalytics() {
   const [period, setPeriod] = useState<HistoryPeriod>('day');
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -194,7 +169,11 @@ export function useHistoryAnalytics() {
       const next = new Date(prev);
       if (period === 'day') next.setDate(next.getDate() + direction);
       else if (period === 'week') next.setDate(next.getDate() + 7 * direction);
-      else next.setMonth(next.getMonth() + direction);
+      else {
+        // Go to day 1 first: setMonth on the 29th-31st can overflow into another month
+        next.setDate(1);
+        next.setMonth(next.getMonth() + direction);
+      }
 
       if (next > new Date()) return new Date();
       if (next < minDate) return minDate;
@@ -294,6 +273,5 @@ export function useHistoryAnalytics() {
     bars: buildFullBars(period, selectedDate, series, groupBy),
     isLoading,
     error,
-    timeline: MOCK_TIMELINE,
   };
 }
