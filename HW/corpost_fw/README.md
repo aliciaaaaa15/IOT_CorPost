@@ -1,532 +1,531 @@
-# corpost_fw – Firmware del dispositivo CorPost (Proof of Concept)
+# corpost_fw – CorPost device firmware (Proof of Concept)
 
-Firmware del nRF52832 que lee el acelerómetro y el giroscopio, decide si la postura es correcta, activa el vibrador si no lo es y envía cada lectura a la app por **Bluetooth Low Energy (BLE)** con emparejamiento seguro.
+nRF52832 firmware that reads the accelerometer and the gyroscope, decides whether the posture is correct, drives the vibration motor if it is not, and sends every reading to the app over **Bluetooth Low Energy (BLE)** with secure pairing.
 
-Este documento explica cómo funciona el código, qué decisiones se tomaron y por qué. Muchas de esas decisiones se entienden mejor sabiendo los problemas que aparecieron durante las pruebas, y por eso se cuentan en la sección 4.
+This document explains how the code works, which decisions were made and why. Many of those decisions are easier to understand knowing the problems that showed up during testing, which is why they are told in section 4.
 
 ---
 
-## Resumen rápido
+## Quick summary
 
 - **Hardware:** nRF52-DK (nRF52832) → Arduino Modulino Vibro (I²C, 0x38) → Atmel BNO055 Xplained Pro (I²C, 0x29).
-- **Ciclo:**
-  1. Calibra la postura de referencia.
-  2. Cada 15 s mide una ventana de 2 s (50 muestras a 25 Hz).
-  3. Clasifica la ventana como **OK**, **BAD** o **INVALID**.
-  4. Si es BAD, vibra.
-  5. Envía la lectura por BLE (paquete de 24 B). Si no hay conexión, la guarda en un búfer de 50 lecturas y la envía al reconectar.
-- **BLE:** servicio GATT propio con las características Reading (Notify), Command (Write) y Time (Write). Seguridad: LE Secure Connections con passkey, bonding y un solo móvil emparejado. Ver secciones 7 y 8.
-- **Estado:**
-  - **Medida, postura y vibración:** probadas en el montaje real. Funcionan los tres estados, la vibración, la calibración y la recalibración con el botón (ver sección 5).
-  - **BLE:** compila, pero **aún no está probado con el móvil**. La guía de prueba está en la sección 8.7.
+- **Cycle:**
+  1. Calibrates the reference posture.
+  2. Every 15 s it measures a 2 s window (50 samples at 25 Hz).
+  3. Classifies the window as **OK**, **BAD** or **INVALID**.
+  4. If it is BAD, it vibrates.
+  5. Sends the reading over BLE (24 B packet). If there is no connection, it stores it in a 50-reading buffer and sends it on reconnection.
+- **BLE:** custom GATT service with the Reading (Notify), Command (Write), Time (Write) and Device ID (Read) characteristics. Security: LE Secure Connections with passkey, bonding and a single paired phone. See sections 7 and 8.
+- **Status:**
+  - **Measurement, posture and vibration:** tested on the real assembly. The three states, the vibration, the calibration and the recalibration with the button work (see section 5).
+  - **BLE:** it compiles, but **it has not been tested with the phone yet**. The test guide is in section 8.7.
 
 ---
 
-## 1. Conceptos previos
+## 1. Background concepts
 
-### Zephyr y cómo se construye el programa
+### Zephyr and how the program is built
 
-En el microcontrolador no hay sistema operativo de PC. El programa se compila junto con **Zephyr**, un sistema operativo pequeño para microcontroladores que forma parte del nRF Connect SDK. Todo junto se graba en la memoria flash del nRF52832. Hay tres archivos de configuración:
+The microcontroller has no PC operating system. The program is compiled together with **Zephyr**, a small operating system for microcontrollers that is part of the nRF Connect SDK. Everything is written together into the flash memory of the nRF52832. There are three configuration files:
 
-| Archivo | Qué es | Analogía |
+| File | What it is | Analogy |
 |---|---|---|
-| [CMakeLists.txt](CMakeLists.txt) | Qué archivos `.c` se compilan | El CMake de un proyecto C/C++ |
-| [prj.conf](prj.conf) | Qué partes de Zephyr se activan: I²C, GPIO, FPU, consola RTT. Es el sistema **Kconfig** | Flags de compilación o `#define` globales |
-| [app.overlay](app.overlay) | **Devicetree**: describe el hardware (qué periférico, qué pines, a qué velocidad) | Un archivo de configuración del hardware |
+| [CMakeLists.txt](CMakeLists.txt) | Which `.c` files are compiled | The CMake of a C/C++ project |
+| [prj.conf](prj.conf) | Which parts of Zephyr are enabled: I²C, GPIO, FPU, RTT console. It is the **Kconfig** system | Compiler flags or global `#define`s |
+| [app.overlay](app.overlay) | **Devicetree**: describes the hardware (which peripheral, which pins, at what speed) | A hardware configuration file |
 
-La placa ya trae su propio devicetree (`nrf52dk`), que dice por ejemplo "el bus I²C llamado `arduino_i2c` usa los pines P0.26 (SDA) y P0.27 (SCL)". Nuestro `app.overlay` lo modifica: cambia el periférico a **TWIM**, fija la velocidad a **100 kHz** y activa los **pull-ups internos**. El motivo se explica en la sección 1.4 y en la sección 4.
+The board already comes with its own devicetree (`nrf52dk`), which says for example "the I²C bus called `arduino_i2c` uses pins P0.26 (SDA) and P0.27 (SCL)". Our `app.overlay` modifies it: it changes the peripheral to **TWIM**, sets the speed to **100 kHz** and enables the **internal pull-ups**. The reason is explained below (TWI, TWIM and EasyDMA) and in section 4.
 
-`west build` lo compila todo y genera `zephyr.hex`. El *flash* lo graba por **SWD** usando el J-Link que lleva integrado el propio DK. **RTT** (Real Time Transfer) es un canal que lee los `printk` del programa a través del mismo J-Link, así que no hace falta puerto serie.
+`west build` compiles everything and generates `zephyr.hex`. The *flash* step writes it over **SWD** using the J-Link built into the DK. **RTT** (Real Time Transfer) is a channel that reads the program's `printk` output through that same J-Link, so no serial port is needed.
 
-### I²C: el bus que lo conecta todo
+### I²C: the bus that connects everything
 
-- **Dos cables:** SDA (datos) y SCL (reloj), más 3,3 V y GND. El nRF es el **maestro**, que genera el reloj e inicia todas las comunicaciones. El BNO055 y el Vibro son **esclavos**, cada uno con una dirección de 7 bits (0x29 y 0x38).
-- **Las líneas son "open-drain":** los chips solo pueden tirar la línea a 0, y una resistencia (**pull-up**) la devuelve a 1 cuando nadie la tira.
-  - Con **cables largos y pull-ups débiles**, la línea tarda en subir, y el maestro puede leer un 1 donde debería haber un 0 o al revés.
-  - Esto es importante para entender los problemas de la sección 4.
-- **Cada esclavo confirma con un ACK** cada byte que recibe. Si no contesta (**NACK**), Zephyr devuelve el error `-EIO` = **−5**.
-  - Es el error que se ve cuando un dispositivo no está conectado o el bus falla.
-  - En las primeras pruebas con `vibro_test`, el Vibro devolvía −5 simplemente porque estaba desconectado.
+- **Two wires:** SDA (data) and SCL (clock), plus 3.3 V and GND. The nRF is the **master**, which generates the clock and starts every communication. The BNO055 and the Vibro are **slaves**, each with a 7-bit address (0x29 and 0x38).
+- **The lines are "open-drain":** the chips can only pull the line to 0, and a resistor (**pull-up**) brings it back to 1 when nobody is pulling it.
+  - With **long wires and weak pull-ups**, the line takes a long time to rise, and the master can read a 1 where there should be a 0 or the other way round.
+  - This is important to understand the problems in section 4.
+- **Each slave acknowledges with an ACK** every byte it receives. If it does not answer (**NACK**), Zephyr returns the error `-EIO` = **−5**.
+  - It is the error you see when a device is not connected or the bus fails.
+  - In the first tests with `vibro_test`, the Vibro returned −5 simply because it was disconnected.
 
-### Registros
+### Registers
 
-Un sensor como el BNO055 se maneja como una pequeña memoria: cada dirección (**registro**) tiene un significado. Por ejemplo, `0x00` es el ID del chip (vale `0xA0`), `0x08`/`0x09` son la aceleración X y `0x3D` es el modo de funcionamiento. Las operaciones son:
+A sensor like the BNO055 is handled as a small memory: each address (**register**) has a meaning. For example, `0x00` is the chip ID (its value is `0xA0`), `0x08`/`0x09` are the X acceleration and `0x3D` is the operating mode. The operations are:
 
-- **Escribir un registro:** se envían 2 bytes, la dirección del registro y el valor.
-- **Leer un registro:** se escribe la dirección del registro y, sin soltar el bus (*repeated start*), se leen N bytes. En Zephyr es `i2c_write_read`. Si se piden varios bytes, el sensor va devolviendo los registros consecutivos (lectura "en ráfaga").
+- **Write a register:** 2 bytes are sent, the register address and the value.
+- **Read a register:** the register address is written and, without releasing the bus (*repeated start*), N bytes are read. In Zephyr this is `i2c_write_read`. If several bytes are requested, the sensor returns consecutive registers (a "burst" read).
 
-Los valores de 16 bits ocupan dos registros, **LSB** (byte bajo) y **MSB** (byte alto), en *little-endian*. `sys_get_le16(b)` hace `b[0] | (b[1] << 8)` y lo convierte en `int16_t`.
+16-bit values take two registers, **LSB** (low byte) and **MSB** (high byte), in *little-endian*. `sys_get_le16(b)` does `b[0] | (b[1] << 8)` and turns it into an `int16_t`.
 
-### TWI, TWIM y EasyDMA: qué son y por qué usamos TWIM
+### TWI, TWIM and EasyDMA: what they are and why we use TWIM
 
-- **TWI** (*Two-Wire Interface*) es el nombre que usa Nordic para I²C. Es el mismo protocolo, con otro nombre por motivos de marca.
-- El nRF52832 tiene bloques de hardware (periféricos) que implementan I²C, y cada uno puede funcionar en tres variantes:
+- **TWI** (*Two-Wire Interface*) is the name Nordic uses for I²C. It is the same protocol, with another name for trademark reasons.
+- The nRF52832 has hardware blocks (peripherals) that implement I²C, and each one can work in three variants:
 
-  | Variante | Qué hace | Cómo se mueven los bytes |
+  | Variant | What it does | How the bytes are moved |
   |---|---|---|
-  | **TWI** | Maestro I²C "clásico" (*legacy*) | La **CPU** mueve cada byte: escribe un byte en un registro del periférico, espera la interrupción, escribe el siguiente… Nordic lo considera obsoleto (*deprecated*) en el nRF52832 |
-  | **TWIM** | Maestro I²C con **EasyDMA** (la M es de *Master*) | El periférico lee y escribe los bytes **directamente en la RAM**, sin la CPU |
-  | **TWIS** | Esclavo I²C con EasyDMA | No lo usamos: el nRF es el maestro |
+  | **TWI** | "Classic" (*legacy*) I²C master | The **CPU** moves each byte: writes a byte into a peripheral register, waits for the interrupt, writes the next one… Nordic considers it *deprecated* on the nRF52832 |
+  | **TWIM** | I²C master with **EasyDMA** (the M stands for *Master*) | The peripheral reads and writes the bytes **directly in RAM**, without the CPU |
+  | **TWIS** | I²C slave with EasyDMA | We do not use it: the nRF is the master |
 
-- **EasyDMA** es el motor de DMA (*Direct Memory Access*) integrado en los periféricos de Nordic.
-  - La CPU solo indica "envía estos N bytes de este buffer y guarda lo recibido en este otro buffer" y arranca la transferencia; el periférico hace el resto.
-  - Ventajas: menos trabajo para la CPU y una temporización del bus que no depende de lo ocupada que esté la CPU.
-  - Limitaciones en el nRF52832: los buffers deben estar en **RAM**, no en flash, y como máximo pueden tener **255 bytes** por transferencia. Ninguna de las dos nos afecta.
-- **Por qué TWIM:**
-  - El devicetree de la placa usa por defecto el **TWI** legacy. Lo cambiamos a **TWIM** porque es la variante recomendada y mantenida.
-  - También servía para descartar que el driver fuese la causa de los errores de lectura (sección 4). **No los resolvió**, pero lo mantenemos por ser la opción correcta.
-  - En el mismo overlay fijamos **100 kHz**, el modo estándar y más tolerante con cables largos, y activamos los **pull-ups internos** de SDA/SCL. Son de unos 13 kΩ: ayudan algo, pero no sustituyen a los de 4,7 kΩ que se suelen poner externamente.
+- **EasyDMA** is the DMA (*Direct Memory Access*) engine built into Nordic peripherals.
+  - The CPU only says "send these N bytes from this buffer and store what you receive in this other buffer" and starts the transfer; the peripheral does the rest.
+  - Advantages: less work for the CPU and bus timing that does not depend on how busy the CPU is.
+  - Limitations on the nRF52832: the buffers must be in **RAM**, not in flash, and can hold at most **255 bytes** per transfer. Neither affects us.
+- **Why TWIM:**
+  - The board devicetree uses the legacy **TWI** by default. We changed it to **TWIM** because it is the recommended and maintained variant.
+  - It was also useful to rule out the driver as the cause of the read errors (section 4). **It did not fix them**, but we keep it because it is the right option.
+  - In the same overlay we set **100 kHz**, the standard mode and the most tolerant with long wires, and enable the **internal pull-ups** of SDA/SCL. They are about 13 kΩ: they help a little, but they do not replace the 4.7 kΩ ones usually added externally.
 
 ---
 
-## 2. Los módulos
+## 2. The modules
 
-En C no hay clases, así que el código se organiza en "módulos": un `.h` con la interfaz pública y un `.c` con la implementación. Las variables y funciones marcadas `static` dentro de un `.c` son **privadas de ese archivo**. Los errores se devuelven como `int`: 0 significa que todo ha ido bien y un valor negativo es un error, por ejemplo `-EIO` o `-ENODEV`.
+C has no classes, so the code is organised in "modules": a `.h` with the public interface and a `.c` with the implementation. Variables and functions marked `static` inside a `.c` are **private to that file**. Errors are returned as `int`: 0 means everything went well and a negative value is an error, for example `-EIO` or `-ENODEV`.
 
-### [src/config.h](src/config.h): parámetros
+### [src/config.h](src/config.h): parameters
 
-Solo contiene `#define`. Para ajustar el comportamiento se cambia aquí y se recompila.
+It only contains `#define`s. To tune the behaviour, change them here and rebuild.
 
-| Parámetro | Valor actual | Significado |
+| Parameter | Current value | Meaning |
 |---|---|---|
-| `SAMPLE_PERIOD_MS` / `WINDOW_SAMPLES` | 40 ms / 50 | Ventana de 2 s a 25 Hz, como en el D3. El árbol del filtro de movimiento se entrenó con estos valores: si cambian, hay que reentrenarlo |
-| `MIN_VALID_SAMPLES` | 40 | Si se pierden más de 10 muestras por errores del bus, la ventana es INVALID |
-| `MEASURE_INTERVAL_S` | 15 s | Intervalo **inicial** entre medidas. Es un valor de desarrollo (el D3 dice 1, 3 o 5 min); el definitivo se decidirá tras las pruebas. La app lo cambia con el comando 0x01 (entre `MEASURE_INTERVAL_MIN_S` = 5 s y `MEASURE_INTERVAL_MAX_S` = 3600 s) |
-| `TOLERANCE_DEG` | 15° | Tolerancia **inicial**: desviación respecto a la referencia a partir de la cual la postura es BAD. La app la cambia con el comando 0x02 (de 1° a 90°) |
-| `BUFFER_SIZE` | 50 | Lecturas que caben en el búfer circular mientras no hay conexión BLE (D3) |
-| `BATTERY_LEVEL` | 0xFF | Valor del campo "batería" del paquete. El PoC no tiene batería, así que se envía 0xFF = "no disponible" |
-| `VIB_MIN_INTERVAL_S` | 0 s | Tiempo mínimo entre dos vibraciones. 0 en desarrollo (vibra en cada BAD); el D3 dice 5 min |
+| `SAMPLE_PERIOD_MS` / `WINDOW_SAMPLES` | 40 ms / 50 | 2 s window at 25 Hz, as in D3. The motion filter tree was trained with these values: if they change, it must be retrained |
+| `MIN_VALID_SAMPLES` | 40 | If more than 10 samples are lost to bus errors, the window is INVALID |
+| `MEASURE_INTERVAL_S` | 15 s | **Initial** interval between measurements. It is a development value (D3 says 1, 3 or 5 min); the final one will be decided after testing. The app changes it with command 0x01 (between `MEASURE_INTERVAL_MIN_S` = 5 s and `MEASURE_INTERVAL_MAX_S` = 3600 s) |
+| `TOLERANCE_DEG` | 15° | **Initial** tolerance: deviation from the reference above which the posture is BAD. The app changes it with command 0x02 (from 1° to 90°) |
+| `BUFFER_SIZE` | 50 | Readings that fit in the circular buffer while there is no BLE connection (D3) |
+| `BATTERY_LEVEL` | 0xFF | Value of the "battery" field of the packet. The PoC has no battery, so 0xFF = "not available" is sent |
+| `VIB_MIN_INTERVAL_S` | 0 s | Minimum time between two vibrations. 0 in development (it vibrates on every BAD); D3 says 5 min |
 
-### [src/bno055.c](src/bno055.c): el sensor
+### [src/bno055.c](src/bno055.c): the sensor
 
 - **`bno055_init`:**
-  1. Prueba las dos direcciones posibles del BNO055 (0x28 y 0x29) leyendo el registro `CHIP_ID`, y se queda con la que devuelve `0xA0`. En nuestro montaje es **0x29**.
-  2. Pone el chip en **modo CONFIG**, porque solo en este modo acepta cambios de configuración.
-  3. Configura las unidades: aceleración en **mg** (1 LSB = 1 mg, incluye la gravedad) y giro en **°/s** (1 LSB = 1/16 °/s).
-  4. En la **página 1** del mapa de registros (se cambia con `PAGE_ID`), configura el rango y el **filtro paso bajo interno**: acelerómetro ±4 g y 15,6 Hz, giroscopio ±2000 °/s y 12 Hz. El motivo del filtro está en la sección 4.
-  5. Vuelve a la página 0 y activa el modo **ACCGYRO**: acelerómetro y giroscopio, sin la fusión de sensores del chip.
+  1. Tries the two possible BNO055 addresses (0x28 and 0x29) by reading the `CHIP_ID` register, and keeps the one that returns `0xA0`. In our assembly it is **0x29**.
+  2. Puts the chip in **CONFIG mode**, because only in this mode does it accept configuration changes.
+  3. Configures the units: acceleration in **mg** (1 LSB = 1 mg, includes gravity) and rotation in **°/s** (1 LSB = 1/16 °/s).
+  4. On **page 1** of the register map (switched with `PAGE_ID`), configures the range and the **internal low-pass filter**: accelerometer ±4 g and 15.6 Hz, gyroscope ±2000 °/s and 12 Hz. The reason for the filter is in section 4.
+  5. Goes back to page 0 and enables **ACCGYRO** mode: accelerometer and gyroscope, without the chip's sensor fusion.
 
-  `err |= wr(...)` acumula los errores: si alguna escritura falla, `err` deja de ser 0 y la función lo indica.
-- **`read_i16_once`:** lee los 2 bytes (LSB + MSB) de un eje en **una transacción de 2 bytes**. Si el bus da error, reintenta hasta 3 veces.
-- **`read_i16`:** llama dos veces seguidas a `read_i16_once` y solo acepta el valor si ambas lecturas se parecen (diferencia ≤ 200 LSB). Es una protección contra bytes corruptos.
-- **`bno055_read`:** lee los 6 ejes (3 de aceleración y 3 de giro) llamando a `read_i16` para cada uno.
+  `err |= wr(...)` accumulates the errors: if any write fails, `err` stops being 0 and the function reports it.
+- **`read_i16_once`:** reads the 2 bytes (LSB + MSB) of one axis in **a single 2-byte transaction**. If the bus returns an error, it retries up to 3 times.
+- **`read_i16`:** calls `read_i16_once` twice in a row and only accepts the value if both reads are similar (difference ≤ 200 LSB). It is a protection against corrupted bytes.
+- **`bno055_read`:** reads the 6 axes (3 of acceleration and 3 of rotation) calling `read_i16` for each one.
 
-  Leer cada eje por separado en vez de los 12 bytes de golpe es un *workaround*: con el cableado actual, las lecturas de más de 2 bytes seguidos se corrompen (sección 4).
-- **`stats`:** cuenta los reintentos, las discrepancias (dobles lecturas que no coincidían) y las muestras perdidas. Son las líneas `bus:` que se ven en el log.
+  Reading each axis separately instead of the 12 bytes at once is a *workaround*: with the current wiring, reads of more than 2 consecutive bytes get corrupted (section 4).
+- **`stats`:** counts the retries, the mismatches (double reads that did not agree) and the lost samples. They are the `bus:` lines in the log.
 
-### [src/vibro.c](src/vibro.c): el actuador
+### [src/vibro.c](src/vibro.c): the actuator
 
-El Modulino Vibro tiene **su propio microcontrolador**. No controlamos el motor directamente: le enviamos una orden de 12 bytes (frecuencia, duración en ms y potencia de 0 a 100, cada uno como `uint32` little-endian) y él se encarga de vibrar.
+The Modulino Vibro has **its own microcontroller**. We do not control the motor directly: we send it a 12-byte order (frequency, duration in ms and power from 0 to 100, each one as a little-endian `uint32`) and it takes care of vibrating.
 
-- **`vibro_init`:** solo comprueba que el Vibro responde en la dirección 0x38.
-- **`vibro_pulse`:** envía la orden, con reintentos. **No bloquea:** el Vibro vibra solo durante los ms indicados mientras el nRF sigue a lo suyo.
-- **`vibro_alert`:** el aviso de mala postura, dos pulsos de 300 ms separados. Esta función sí espera (`k_msleep`) para que el segundo pulso no pise al primero.
+- **`vibro_init`:** only checks that the Vibro answers at address 0x38.
+- **`vibro_pulse`:** sends the order, with retries. **It does not block:** the Vibro vibrates on its own for the given ms while the nRF carries on.
+- **`vibro_alert`:** the bad posture warning, two separate 300 ms pulses. This function does wait (`k_msleep`) so that the second pulse does not overlap the first.
 
-### [src/posture.c](src/posture.c): la lógica de postura
+### [src/posture.c](src/posture.c): the posture logic
 
-- **`posture_window_stats`** calcula sobre las muestras válidas de la ventana:
-  - **El vector medio de aceleración.** Con el usuario quieto, el acelerómetro solo mide la **gravedad**, así que este vector indica hacia dónde está "abajo" desde el punto de vista del sensor. De ahí sale la orientación y, por tanto, la postura.
-  - **El filtro de movimiento** (`moving`). Si hay menos de 40 muestras válidas, la ventana se marca como movimiento. Si no, llama a [src/motion.c](src/motion.c), que calcula 6 features y las pasa al **árbol de decisión** de [src/decision_tree.h](src/decision_tree.h).
-- **`posture_set_reference`:** guarda el vector medio de la calibración como postura de **0°**.
-- **`angle_between`:** el ángulo entre dos vectores, `cos θ = (a·b) / (|a|·|b|)`, de modo que `θ = acos(...)`.
-  - Limita el coseno a [−1, 1], porque por redondeo podría salir 1,0000001 y `acos` devolvería NaN.
-  - Como el ángulo se mide **respecto a la referencia** y no respecto a la vertical, no importa cómo esté orientado el sensor en la ropa.
-- **`posture_eval`** decide el estado:
-  1. Si el filtro de movimiento dice `moving`, la ventana es **INVALID**: el usuario se está moviendo (o se perdieron demasiadas muestras) y la medida no es fiable.
-  2. Si no, calcula el ángulo respecto a la referencia: si supera 15° es **BAD**; si no, **OK**.
+- **`posture_window_stats`** computes over the valid samples of the window:
+  - **The mean acceleration vector.** With the user still, the accelerometer only measures **gravity**, so this vector shows where "down" is from the sensor's point of view. That gives the orientation and therefore the posture.
+  - **The motion filter** (`moving`). If there are fewer than 40 valid samples, the window is marked as motion. Otherwise it calls [src/motion.c](src/motion.c), which computes 6 features and passes them to the **decision tree** in [src/decision_tree.h](src/decision_tree.h).
+- **`posture_set_reference`:** stores the mean vector of the calibration as the **0°** posture.
+- **`angle_between`:** the angle between two vectors, `cos θ = (a·b) / (|a|·|b|)`, so `θ = acos(...)`.
+  - It clamps the cosine to [−1, 1], because rounding could give 1.0000001 and `acos` would return NaN.
+  - Since the angle is measured **relative to the reference** and not to the vertical, it does not matter how the sensor is oriented on the clothes.
+- **`posture_eval`** decides the state:
+  1. If the motion filter says `moving`, the window is **INVALID**: the user is moving (or too many samples were lost) and the measurement is not reliable.
+  2. Otherwise it computes the angle relative to the reference: if it is over 15° it is **BAD**; if not, **OK**.
 
-  Los valores del `enum` (OK = 0, BAD = 1, INVALID = 2) coinciden con el campo "status" del paquete BLE definido en el D3.
+  The `enum` values (OK = 0, BAD = 1, INVALID = 2) match the "status" field of the BLE packet defined in D3.
 
 ### [src/ble.c](src/ble.c): Bluetooth Low Energy
 
-Todo lo relacionado con BLE: el servicio GATT, el advertising, la seguridad y el búfer de lecturas. Se explica en detalle en la sección 8; aquí, solo la interfaz que usa `main.c`:
+Everything related to BLE: the GATT service, advertising, security and the reading buffer. It is explained in detail in section 8; here, only the interface used by `main.c`:
 
-- **`ble_init`:** registra los *callbacks* de seguridad, arranca Bluetooth (`bt_enable`), carga de la flash los emparejamientos guardados (`settings_load`) y empieza a anunciarse.
-- **`ble_submit`:** guarda una lectura en el búfer circular. Si el búfer está lleno, sobrescribe la más antigua.
-- **`ble_flush`:** si el enlace está listo, envía todas las lecturas pendientes como notificaciones de 24 B. "Listo" significa: conectado, con seguridad de nivel 4, con las notificaciones activadas, con MTU suficiente y con la hora UTC recibida.
-- **`ble_clear_bonds`:** borra los emparejamientos guardados.
-- **Los comandos de la app** llegan por el hilo de Bluetooth y se pasan a `main.c` mediante la estructura `ble_cmd_handlers`, que contiene punteros a funciones. Esas funciones solo guardan el valor o activan un *flag*, igual que la interrupción del botón, y es el bucle principal quien actúa.
+- **`ble_init`:** registers the security *callbacks*, starts Bluetooth (`bt_enable`), loads the stored pairings from flash (`settings_load`) and starts advertising.
+- **`ble_submit`:** stores a reading in the circular buffer. If the buffer is full, it overwrites the oldest one.
+- **`ble_flush`:** if the link is ready, sends all pending readings as 24 B notifications. "Ready" means: connected, with security level 4, with notifications enabled, with enough MTU and with the UTC time received.
+- **`ble_clear_bonds`:** deletes the stored pairings.
+- **The app commands** arrive on the Bluetooth thread and are passed to `main.c` through the `ble_cmd_handlers` structure, which holds function pointers. Those functions only store the value or set a *flag*, like the button interrupt, and the main loop does the work.
 
-### [src/main.c](src/main.c): el programa principal
+### [src/main.c](src/main.c): the main program
 
-- **Variables globales del hardware**, obtenidas con macros del devicetree:
-  - `DEVICE_DT_GET(DT_NODELABEL(arduino_i2c))` es, **en tiempo de compilación**, un puntero al driver del bus I²C descrito en el devicetree.
-  - `GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios)` hace lo mismo con el **Botón 1** del DK: puerto, pin y si es activo a nivel alto o bajo. `sw1` es el **Botón 2**.
-- **Los botones usan interrupciones:**
-  - `on_button1` y `on_button2` son *callbacks* que Zephyr llama cuando se pulsa un botón. Solo ponen un *flag* (`recalibrate` o `clear_bonds`), y es el bucle principal el que actúa. Es la práctica habitual: el código que se ejecuta dentro de una interrupción debe ser mínimo.
-  - Las variables son `volatile` porque las modifica una interrupción o el hilo de Bluetooth. Así el compilador no las "optimiza" leyéndolas una sola vez.
-- **Los comandos BLE** (`cmd_set_interval`, `cmd_set_tolerance`, `cmd_recalibrate`, `cmd_set_vibration`) siguen la misma idea: guardan el nuevo valor en una variable y el bucle lo usa en la siguiente vuelta.
-- **`capture_window`:** toma 50 muestras, una cada 40 ms, usando un ***deadline***.
-  - Suma 40 ms a `next` y duerme solo lo que falta hasta ese instante (`next − ahora`). Así, si una lectura tarda más de lo normal (por ejemplo, por reintentos), el ritmo de 25 Hz no se desplaza.
-  - `win_ok[i]` marca qué muestras se leyeron bien.
-- **`calibrate`:** repite ventanas hasta encontrar una en la que el usuario esté quieto, guarda su vector medio como referencia y da un pulso corto de vibración como confirmación.
+- **Global hardware variables**, obtained with devicetree macros:
+  - `DEVICE_DT_GET(DT_NODELABEL(arduino_i2c))` is, **at compile time**, a pointer to the driver of the I²C bus described in the devicetree.
+  - `GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios)` does the same with **Button 1** of the DK: port, pin and whether it is active high or low. `sw1` is **Button 2**.
+- **The buttons use interrupts:**
+  - `on_button1` and `on_button2` are *callbacks* that Zephyr calls when a button is pressed. They only set a *flag* (`recalibrate` or `clear_bonds`), and the main loop does the work. It is the usual practice: code running inside an interrupt must be minimal.
+  - The variables are `volatile` because they are modified by an interrupt or by the Bluetooth thread. This way the compiler does not "optimise" them by reading them only once.
+- **The BLE commands** (`cmd_set_interval`, `cmd_set_tolerance`, `cmd_recalibrate`, `cmd_set_vibration`) follow the same idea: they store the new value in a variable and the loop uses it on the next iteration.
+- **`capture_window`:** takes 50 samples, one every 40 ms, using a ***deadline***.
+  - It adds 40 ms to `next` and sleeps only what is left until that instant (`next − now`). This way, if a read takes longer than usual (because of retries, for example), the 25 Hz rate does not drift.
+  - `win_ok[i]` marks which samples were read correctly.
+- **`calibrate`:** repeats windows until it finds one in which the user is still, stores its mean vector as the reference and gives a short vibration pulse as confirmation.
 - **`main`:**
-  1. Espera 3 s, para dar tiempo a conectar el visor RTT y a que arranque el BNO055 (necesita unos 650 ms).
-  2. Escanea el bus e imprime los dispositivos encontrados.
-  3. Inicializa el sensor y el Vibro. Si el Vibro no responde, sigue funcionando sin vibración.
-  4. Arranca el BLE. Si falla, sigue funcionando sin enviar datos.
-  5. Calibra.
-  6. Repite el bucle:
-     - recalibrar si se ha pulsado el botón o lo ha pedido la app;
-     - capturar la ventana y evaluarla;
-     - imprimir el resultado;
-     - vibrar si es BAD, la vibración está activada y se respeta `VIB_MIN_INTERVAL_S`;
-     - guardar la lectura en el búfer (`ble_submit`) e intentar enviarla (`ble_flush`);
-     - imprimir las estadísticas del bus;
-     - esperar hasta el siguiente intervalo.
+  1. Waits 3 s, to give time to connect the RTT viewer and for the BNO055 to boot (it needs about 650 ms).
+  2. Scans the bus and prints the devices found.
+  3. Initialises the sensor and the Vibro. If the Vibro does not respond, it carries on without vibration.
+  4. Starts BLE. If it fails, it carries on without sending data.
+  5. Calibrates.
+  6. Repeats the loop:
+     - recalibrate if the button was pressed or the app asked for it;
+     - capture the window and evaluate it;
+     - print the result;
+     - vibrate if it is BAD, vibration is enabled and `VIB_MIN_INTERVAL_S` is respected;
+     - store the reading in the buffer (`ble_submit`) and try to send it (`ble_flush`);
+     - print the bus statistics;
+     - wait until the next interval.
 
-     La espera se hace a trozos de 100 ms. Así el botón la puede interrumpir y, en cada trozo, `service_ble` envía lo pendiente (por ejemplo, la ráfaga del búfer justo después de reconectar) y atiende el Botón 2.
-- **Detalles menores:**
-  - `print_f1` existe porque el `printk` de Zephyr no imprime números `float` por defecto. Imprime con un decimal usando enteros.
-  - `last_vib` empieza en un valor negativo para que la **primera** vez que salga BAD vibre aunque no haya pasado el intervalo mínimo.
+     The wait is done in 100 ms chunks. This way the button can interrupt it and, on each chunk, `service_ble` sends what is pending (for example, the buffer burst right after reconnecting) and handles Button 2.
+- **Minor details:**
+  - `print_f1` exists because Zephyr's `printk` does not print `float` numbers by default. It prints one decimal using integers.
+  - `last_vib` starts at a negative value so that the **first** time a BAD appears it vibrates even if the minimum interval has not passed.
 
-### [src/motion.c](src/motion.c) y [src/decision_tree.h](src/decision_tree.h): el filtro de movimiento
+### [src/motion.c](src/motion.c) and [src/decision_tree.h](src/decision_tree.h): the motion filter
 
-- **Qué hace:** decide si la ventana de 2 s es de usuario quieto o en movimiento con un **árbol de decisión** de profundidad 3, entrenado con nuestras grabaciones (proyecto [`ai_movment_test`](../ai_movment_test)).
-- **Features** (las mismas que `window_features()` en `har_common.py`, modo independiente de la orientación):
-  - desviación típica y rango del módulo de la aceleración (g);
-  - desviación típica y rango del módulo del giroscopio (rad/s);
-  - ángulo entre el vector gravedad de la primera y la última muestra (°);
-  - ángulo máximo de una muestra respecto al vector gravedad medio (°).
-- **Adaptaciones respecto a Python:**
-  - Convierte las unidades del BNO055 a las del entrenamiento: mg → g y 1/16 dps → rad/s.
-  - Usa solo las muestras válidas. El ángulo inicial-final usa la primera y la última muestra **válidas**.
-  - Calcula las varianzas en dos pasadas (media y luego desviaciones) para no perder precisión en `float`.
-- **Árbol actual:** casi todo el peso está en la variación del giroscopio. Si `gyro_mag_std` supera ~0,038 rad/s (~2,2 °/s), es movimiento; si no, solo es movimiento si el vector gravedad ha girado más de ~3,3° entre el principio y el final de la ventana.
-- **Resultados** (validación dejando fuera a una persona, 3 personas, 25 Hz): 5,5 % de ventanas de movimiento aceptadas como quietas y 3,7 % de ventanas quietas descartadas.
-- **Verificación del port:** reproduciendo `motion.c` en float32 sobre las 8846 ventanas del dataset, la decisión coincide con la de Python en el 99,98 % (las diferencias vienen del redondeo a enteros del BNO055) y en el 99,6 % simulando 10 de 50 muestras perdidas.
-- **Cómo actualizarlo:** reentrenar con `python run_own.py --data ./mis_grabaciones --out ./out_own --orientation-free` y copiar `out_own/decision_tree.h` a `src/decision_tree.h`. No se edita a mano.
-- **Limitación:** el árbol se entrenó con datos de un **móvil**, no del BNO055. El ruido y los filtros son distintos, así que conviene comprobarlo en el montaje real y, si hace falta, grabar con el BNO055 y reentrenar.
-
----
-
-## 3. Limitaciones conocidas
-
-- **El árbol del filtro de movimiento se entrenó con datos de un móvil**, no del BNO055 (ver la sección de `motion.c`). Todavía no se ha probado en el montaje real.
-- **`vibro_alert` bloquea unos 0,8 s.** No afecta al BLE: la radio la gestiona el controlador de Nordic por su cuenta, y los comandos llegan por el hilo de Bluetooth, no por el principal.
-- **El BLE está compilado pero aún no se ha probado con el móvil** (sección 8.7).
-- **El passkey se "muestra" por RTT**, así que para emparejar hace falta el PC con el visor RTT abierto. En un producto real se usaría una pantalla o un código impreso en el dispositivo (sección 8.3).
-- **El intervalo de medida y el tiempo mínimo entre vibraciones están en valores de desarrollo** (15 s y 0). El D3 dice 1, 3 o 5 min y 5 min.
-- **Las lecturas de 2 bytes por eje son un workaround del cableado actual** (sección 4). Con cables cortos y pull-ups correctos se podría volver a leer en ráfaga.
+- **What it does:** decides whether the 2 s window is of a still user or a moving one with a **decision tree** of depth 3, trained with our recordings ([`ai_movment_test`](../ai_movment_test) project).
+- **Features** (the same as `window_features()` in `har_common.py`, orientation-independent mode):
+  - standard deviation and range of the acceleration magnitude (g);
+  - standard deviation and range of the gyroscope magnitude (rad/s);
+  - angle between the gravity vector of the first and the last sample (°);
+  - maximum angle of a sample relative to the mean gravity vector (°).
+- **Adaptations with respect to Python:**
+  - Converts the BNO055 units into the training ones: mg → g and 1/16 dps → rad/s.
+  - Uses only the valid samples. The start-to-end angle uses the first and last **valid** samples.
+  - Computes the variances in two passes (mean, then deviations) to avoid losing precision in `float`.
+- **Current tree:** almost all the weight is on the gyroscope variation. If `gyro_mag_std` is above ~0.042 rad/s (~2.4 °/s), it is motion; otherwise it is only motion if the gravity vector rotated more than ~2.4° between the start and the end of the window **and** some sample deviates more than ~4.1° from the mean.
+- **Results** (81 recordings, leave-one-person-out validation, 3 people, 25 Hz): 5.2 % of motion windows accepted as still and 4.6 % of still windows discarded.
+- **Port verification:** reproducing `motion.c` in float32 over the 8846 windows of the previous dataset, the decision matched the Python one in 99.98 % of them (the differences come from the BNO055 integer rounding) and in 99.6 % when simulating 10 of 50 lost samples. It has not been repeated with the current tree; the feature code has not changed.
+- **How to update it:** retrain with `python run_own.py --data ./mis_grabaciones --out ./out_own --orientation-free` and copy `out_own/decision_tree.h` to `src/decision_tree.h`. It is not edited by hand.
+- **Limitation:** the tree was trained with data from a **phone**, not from the BNO055. The noise and the filters are different, so it should be checked on the real assembly and, if needed, recorded with the BNO055 and retrained.
 
 ---
 
-## 4. Historial de problemas encontrados en las pruebas
+## 3. Known limitations
 
-Esta sección explica por qué el código es como es. Las pruebas se hicieron con proyectos intermedios (`bno055_test`, en la carpeta superior) antes de crear este.
-
-1. **El BNO055 está en la dirección 0x29, no en 0x28.** El chip admite las dos según cómo esté cableada la placa. Por eso `bno055_init` prueba ambas.
-2. **Las lecturas en ráfaga se corrompían.**
-   - Al leer los 18 bytes de datos de golpe, solo los **2 primeros** eran correctos y el resto llegaba como `0xFF` o `0x00`. Además, había errores −5 intermitentes.
-   - Leyendo **byte a byte**, los valores eran correctos y estables: unos 1000 mg en el eje vertical y giro cerca de 0 en reposo.
-   - Conclusión: el sensor funciona y el problema está en el transporte por el bus.
-   - Causa más probable, **no verificada** porque no teníamos osciloscopio ni analizador lógico: **cables largos y pull-ups débiles o inexistentes**, sumados a que el BNO055 hace *clock stretching* (retiene el reloj del bus mientras prepara los datos).
-3. **Cambiar el driver no lo solucionó.**
-   - Se pasó de TWI a TWIM, se fijaron 100 kHz y se activaron los pull-ups internos (`app.overlay`). El fallo fue idéntico, lo que descarta el driver como causa.
-   - Se mantienen estos ajustes porque son los correctos de todas formas.
-4. **Solución adoptada (workaround): leer cada eje en una transacción de 2 bytes,** que sí era fiable, con **reintentos** si el bus da error y **doble lectura** para detectar bytes corruptos.
-   - Con el sensor quieto: se perdió 1 muestra de 625 (0,16 %), y unos 2 % de las lecturas necesitaron un reintento, que siempre se recuperó.
-5. **Con el sensor en movimiento aparecen errores; en reposo, no.**
-   - En una captura de unos 45 s en reposo hubo 0 reintentos. Al mover el sensor aparecieron reintentos, discrepancias y alguna muestra perdida, cerca del 1 %.
-   - Lo más probable es que **al mover el sensor se muevan también los cables**, provocando fallos de contacto momentáneos. No está verificado.
-   - Para la postura no es grave: la postura se mide con el usuario quieto, y una ventana con movimiento tiene que salir INVALID de todas formas. El firmware detecta y descarta las lecturas fallidas en lugar de usar datos corruptos.
-6. **Picos aislados en movimiento.**
-   - Moviendo el sensor se veían valores que saltaban mucho de una muestra a la siguiente y volvían (por ejemplo, −251 → −2200 → −219).
-   - Se pensó que podía ser *aliasing*, es decir, vibraciones rápidas que, al muestrear a 25 Hz, aparecen como saltos. Para comprobarlo se bajó el filtro interno del sensor a 15,6 Hz (acelerómetro) y 12 Hz (giroscopio).
-   - **Los picos no se redujeron**, así que la causa sigue sin estar clara: pueden ser golpes reales o fallos de contacto.
-   - El filtro se mantiene porque es la práctica correcta al muestrear a 25 Hz.
-   - Ojo: los datos de entrenamiento del árbol (grabados con el móvil) no pasaron por este filtro. Es otro motivo para reentrenar con datos del propio dispositivo.
-7. **El montaje encadenado funciona:** nRF → Vibro → BNO055. El BNO055 se conecta al segundo conector del Vibro, y en el escaneo aparecen los dos dispositivos, 0x29 y 0x38.
-
+- **The motion filter tree was trained with phone data**, not BNO055 data (see the `motion.c` section). It has not been tested on the real assembly yet.
+- **`vibro_alert` blocks for about 0.8 s.** It does not affect BLE: the radio is managed by the Nordic controller on its own, and commands arrive on the Bluetooth thread, not on the main one.
+- **BLE is compiled but has not been tested with the phone yet** (section 8.7).
+- **The passkey is "displayed" over RTT**, so pairing needs the PC with the RTT viewer open. A real product would use a screen or a code printed on the device (section 8.3).
+- **The measurement interval and the minimum time between vibrations have development values** (15 s and 0). D3 says 1, 3 or 5 min and 5 min.
+- **The 2-byte reads per axis are a workaround for the current wiring** (section 4). With short wires and correct pull-ups, burst reads could be used again.
 
 ---
 
-## 5. Resultado de la prueba final
+## 4. History of problems found during testing
 
-Secuencia probada con el montaje encadenado:
+This section explains why the code is the way it is. The tests were done with intermediate projects (`bno055_test`, in the parent folder) before creating this one.
 
-| Acción | Resultado en el log |
+1. **The BNO055 is at address 0x29, not 0x28.** The chip supports both depending on how the board is wired. That is why `bno055_init` tries both.
+2. **Burst reads got corrupted.**
+   - When reading the 18 data bytes at once, only the **first 2** were correct and the rest arrived as `0xFF` or `0x00`. There were also intermittent −5 errors.
+   - Reading **byte by byte**, the values were correct and stable: about 1000 mg on the vertical axis and rotation close to 0 at rest.
+   - Conclusion: the sensor works and the problem is in the transport over the bus.
+   - Most likely cause, **not verified** because we had no oscilloscope or logic analyser: **long wires and weak or missing pull-ups**, plus the fact that the BNO055 does *clock stretching* (it holds the bus clock while it prepares the data).
+3. **Changing the driver did not fix it.**
+   - We moved from TWI to TWIM, set 100 kHz and enabled the internal pull-ups (`app.overlay`). The failure was identical, which rules out the driver as the cause.
+   - These settings are kept because they are the right ones anyway.
+4. **Adopted solution (workaround): read each axis in a 2-byte transaction,** which was reliable, with **retries** if the bus returns an error and a **double read** to detect corrupted bytes.
+   - With the sensor still: 1 sample out of 625 was lost (0.16 %), and about 2 % of the reads needed a retry, which always recovered.
+5. **With the sensor moving errors appear; at rest they do not.**
+   - In a capture of about 45 s at rest there were 0 retries. When moving the sensor, retries, mismatches and some lost sample appeared, close to 1 %.
+   - Most likely **moving the sensor also moves the wires**, causing momentary contact failures. Not verified.
+   - It is not serious for the posture: posture is measured with the user still, and a window with movement has to be INVALID anyway. The firmware detects and discards failed reads instead of using corrupted data.
+6. **Isolated spikes when moving.**
+   - When moving the sensor we saw values that jumped a lot from one sample to the next and came back (for example, −251 → −2200 → −219).
+   - We thought it could be *aliasing*, that is, fast vibrations that show up as jumps when sampling at 25 Hz. To check it, the sensor's internal filter was lowered to 15.6 Hz (accelerometer) and 12 Hz (gyroscope).
+   - **The spikes did not decrease**, so the cause is still unclear: they can be real knocks or contact failures.
+   - The filter is kept because it is the right practice when sampling at 25 Hz.
+   - Note: the training data of the tree (recorded with the phone) did not go through this filter. It is another reason to retrain with data from the device itself.
+7. **The daisy-chained assembly works:** nRF → Vibro → BNO055. The BNO055 is connected to the second connector of the Vibro, and both devices, 0x29 and 0x38, appear in the scan.
+
+---
+
+## 5. Final test result
+
+Sequence tested with the daisy-chained assembly. This test was run with an earlier version of the motion filter, based on the standard deviation of the acceleration (`std_mg`):
+
+| Action | Result in the log |
 |---|---|
-| Quieto unos 5 s (calibración) | Primera ventana rechazada por movimiento (`std_mg=235`); la segunda se toma como referencia |
-| Postura igual que la referencia | `OK angulo=0.1` / `0.7` |
-| Inclinado más de 15° y quieto | `BAD angulo=39.4` … `60.3` → vibración (dos pulsos) |
-| Agitado mientras mide | `INVALID std_mg=144.9` / `193.0`, sin vibración |
-| Vuelta a la posición inicial | `OK angulo=3.3` |
+| Still for about 5 s (calibration) | First window rejected because of movement (`std_mg=235`); the second one is taken as the reference |
+| Same posture as the reference | `OK angle=0.1` / `0.7` |
+| Leaning more than 15° and still | `BAD angle=39.4` … `60.3` → vibration (two pulses) |
+| Shaken while measuring | `INVALID std_mg=144.9` / `193.0`, no vibration |
+| Back to the initial position | `OK angle=3.3` |
 
-En toda la prueba, de unos 150 s, se perdió 1 muestra y ninguna ventana se vio afectada.
+In the whole test, about 150 s long, 1 sample was lost and no window was affected.
 
 ---
 
-## 6. Cómo compilar, flashear y ver la salida
+## 6. How to build, flash and see the output
 
-- **Compilar:** con la extensión nRF Connect for VS Code, o desde un terminal del nRF Connect SDK:
+- **Build:** with the nRF Connect for VS Code extension, or from an nRF Connect SDK terminal:
   ```
   west build -p always -b nrf52dk/nrf52832
   ```
-- **Flashear:** con nRF Connect for VS Code, o con `west flash`.
-- **Ver la salida:** con J-Link RTT Viewer, o con la terminal RTT de la extensión.
-  - El programa espera 3 s al arrancar para dar tiempo a conectarse.
-  - Si se pierden las primeras líneas, reinicia la placa con el visor ya abierto.
-- **El RTT es imprescindible para emparejar**, porque el código de emparejamiento (passkey) aparece ahí.
-- **Botones:**
-  - **Botón 1:** recalibrar.
-  - **Botón 2:** borrar el emparejamiento guardado (para emparejar otro móvil).
-- **Flashear no borra el emparejamiento**, porque está en otra zona de la flash (la partición `storage`). Para empezar de cero, pulsa el Botón 2 o borra el chip entero (`west flash --erase`).
-- **Conexiones:**
-  - El nRF52-DK conecta al Modulino Vibro por **P0.26 (SDA)**, **P0.27 (SCL)**, **3,3 V** y **GND**.
-  - El BNO055 Xplained Pro va al segundo conector del Vibro (mismo bus I²C).
+- **Flash:** with nRF Connect for VS Code, or with `west flash`.
+- **See the output:** with J-Link RTT Viewer, or with the extension's RTT terminal.
+  - The program waits 3 s on boot to give time to connect.
+  - If the first lines are lost, reset the board with the viewer already open.
+- **RTT is essential for pairing**, because the pairing code (passkey) appears there.
+- **Buttons:**
+  - **Button 1:** recalibrate.
+  - **Button 2:** delete the stored pairing (to pair another phone).
+- **Flashing does not delete the pairing**, because it is in another area of the flash (the `storage` partition). To start from scratch, press Button 2 or erase the whole chip (`west flash --erase`).
+- **Connections:**
+  - The nRF52-DK connects to the Modulino Vibro through **P0.26 (SDA)**, **P0.27 (SCL)**, **3.3 V** and **GND**.
+  - The BNO055 Xplained Pro goes to the second connector of the Vibro (same I²C bus).
 
 ---
 
-## 7. Qué es BLE y cómo funciona
+## 7. What BLE is and how it works
 
-### 7.1 Qué es
+### 7.1 What it is
 
-**Bluetooth Low Energy** (BLE, o Bluetooth LE) es la versión de bajo consumo de Bluetooth, introducida en Bluetooth 4.0. **No es una mejora del Bluetooth "clásico"** de auriculares y altavoces: es un protocolo distinto que comparte con él el nombre y la banda de 2,4 GHz.
+**Bluetooth Low Energy** (BLE, or Bluetooth LE) is the low-power version of Bluetooth, introduced in Bluetooth 4.0. **It is not an improvement of the "classic" Bluetooth** of headphones and speakers: it is a different protocol that shares the name and the 2.4 GHz band with it.
 
-| | Bluetooth clásico | BLE |
+| | Classic Bluetooth | BLE |
 |---|---|---|
-| Pensado para | Flujo continuo (audio, ficheros) | Datos pequeños y esporádicos |
-| Consumo | Alto, radio casi siempre encendida | Muy bajo, la radio duerme casi siempre |
-| Velocidad | ~2-3 Mbit/s | 1 Mbit/s en el aire (2 Mbit/s con BLE 5), mucho menos de datos útiles |
-| Uso típico | Auriculares, coche | Pulseras, sensores, wearables |
+| Designed for | Continuous streams (audio, files) | Small, sporadic data |
+| Power consumption | High, radio almost always on | Very low, radio almost always asleep |
+| Speed | ~2-3 Mbit/s | 1 Mbit/s over the air (2 Mbit/s with BLE 5), much less of useful data |
+| Typical use | Headphones, car | Bands, sensors, wearables |
 
-Encaja con CorPost porque el dispositivo envía unos pocos bytes cada X segundos y entre envío y envío no hace falta radio.
+It fits CorPost because the device sends a few bytes every X seconds and no radio is needed between one send and the next.
 
-**La idea clave de BLE es que la radio está apagada casi todo el tiempo** y se despierta en momentos acordados durante unos pocos cientos de microsegundos.
+**The key idea of BLE is that the radio is off almost all the time** and wakes up at agreed moments for a few hundred microseconds.
 
-### 7.2 Las capas que nos importan
+### 7.2 The layers that matter to us
 
-BLE se organiza en capas, de abajo arriba:
+BLE is organised in layers, from bottom to top:
 
-| Capa | Qué hace | ¿La tocamos? |
+| Layer | What it does | Do we touch it? |
 |---|---|---|
-| Física (PHY) | Radio a 2,4 GHz en 40 canales de 2 MHz: 3 de advertising y 37 de datos | No |
-| Link Layer | Temporización de las conexiones, salto de canal, acuses de recibo y reintentos, cifrado AES-CCM | No: lo hace el *SoftDevice Controller* de Nordic |
-| L2CAP | Divide y reúne los mensajes de las capas superiores | No |
-| **ATT** | Protocolo de atributos: "lee el atributo con handle X", "escribe Y en el handle Z" | Indirectamente, por el **MTU** |
-| **SMP** | Emparejamiento y generación de claves | Sí: lo configuramos (**seguridad**) |
-| **GAP** | **Cómo se encuentran y se conectan** los dispositivos | Sí |
-| **GATT** | **Cómo se organizan e intercambian los datos** una vez conectados | Sí |
+| Physical (PHY) | 2.4 GHz radio on 40 channels of 2 MHz: 3 for advertising and 37 for data | No |
+| Link Layer | Connection timing, channel hopping, acknowledgements and retries, AES-CCM encryption | No: Nordic's *SoftDevice Controller* does it |
+| L2CAP | Splits and reassembles the messages of the upper layers | No |
+| **ATT** | Attribute protocol: "read the attribute with handle X", "write Y into handle Z" | Indirectly, through the **MTU** |
+| **SMP** | Pairing and key generation | Yes: we configure it (**security**) |
+| **GAP** | **How devices find each other and connect** | Yes |
+| **GATT** | **How data is organised and exchanged** once connected | Yes |
 
-En la práctica trabajamos con **GAP**, **GATT** y la configuración de **SMP**. El resto lo resuelve la pila Bluetooth.
+In practice we work with **GAP**, **GATT** and the **SMP** configuration. The Bluetooth stack handles the rest.
 
-### 7.3 GAP: descubrirse y conectarse
+### 7.3 GAP: discovering and connecting
 
 **Roles:**
-- **Periférico:** anuncia que existe y espera a que se conecten. **Es el nRF52 de CorPost.**
-- **Central:** busca dispositivos y decide conectarse. **Es el móvil con la app React Native.**
+- **Peripheral:** announces that it exists and waits for someone to connect. **It is the CorPost nRF52.**
+- **Central:** looks for devices and decides to connect. **It is the phone with the React Native app.**
 
-**Advertising (anuncio):** el periférico emite periódicamente, en los 3 canales de advertising, un paquete pequeño de hasta 31 bytes de datos. Ese paquete lleva:
-- el nombre, por ejemplo "CorPost";
-- el UUID del servicio, que identifica qué tipo de dispositivo es;
-- *flags* (por ejemplo, "solo BLE, no Bluetooth clásico") y, opcionalmente, otros datos.
+**Advertising:** the peripheral periodically broadcasts, on the 3 advertising channels, a small packet with up to 31 bytes of data. That packet carries:
+- the name, for example "CorPost";
+- the service UUID, which identifies what type of device it is;
+- *flags* (for example, "BLE only, no classic Bluetooth") and, optionally, other data.
 
-El móvil hace **scanning** (escucha esos canales), ve el anuncio, filtra por el UUID para mostrar solo dispositivos CorPost y pide la conexión.
+The phone does **scanning** (listens on those channels), sees the advertisement, filters by the UUID to show only CorPost devices and requests the connection.
 
-El intervalo de advertising es un compromiso: si es más corto, el móvil lo encuentra antes, pero se gasta más energía.
+The advertising interval is a trade-off: if it is shorter, the phone finds it sooner, but more energy is spent.
 
-**La conexión y sus parámetros.** Una vez conectados, los dos dispositivos quedan sincronizados y "se citan" periódicamente. Cada cita se llama *connection event*. Hay tres parámetros clave:
+**The connection and its parameters.** Once connected, the two devices are synchronised and "meet" periodically. Each meeting is called a *connection event*. There are three key parameters:
 
-- **Connection interval** (7,5 ms - 4 s): cada cuánto se despiertan los dos para intercambiar paquetes. Fuera de esas citas, la radio duerme.
-- **Slave latency** (latencia del periférico): cuántas citas puede saltarse el periférico si no tiene nada que enviar. Ahorra batería sin perder la conexión.
-- **Supervision timeout:** si pasa este tiempo sin oír al otro, la conexión se da por perdida. **Es lo que dispara la desconexión** y, en nuestro diseño, el uso del búfer.
+- **Connection interval** (7.5 ms - 4 s): how often both wake up to exchange packets. Outside those meetings, the radio sleeps.
+- **Slave latency** (peripheral latency): how many meetings the peripheral can skip if it has nothing to send. It saves battery without losing the connection.
+- **Supervision timeout:** if this time passes without hearing from the other side, the connection is considered lost. **It is what triggers the disconnection** and, in our design, the use of the buffer.
 
-**El central (el móvil) es quien manda** en estos parámetros. El periférico solo puede proponer los que prefiere, y Android e iOS suelen imponer los suyos.
+**The central (the phone) is in charge** of these parameters. The peripheral can only propose the ones it prefers, and Android and iOS usually impose their own.
 
-### 7.4 GATT: cómo están organizados los datos
+### 7.4 GATT: how the data is organised
 
-Una vez conectados, los roles se llaman de otra forma:
-- **Servidor GATT:** el que **tiene** los datos. Es el nRF52.
-- **Cliente GATT:** el que **los lee o los escribe**. Es el móvil.
+Once connected, the roles get other names:
+- **GATT server:** the one that **has** the data. It is the nRF52.
+- **GATT client:** the one that **reads or writes** it. It is the phone.
 
-GATT y GAP son independientes: lo normal es que el periférico sea el servidor, pero no es obligatorio. Por ejemplo, nuestro nRF también actúa como cliente durante un momento para pedir el MTU (sección 8.1, paso 4).
+GATT and GAP are independent: normally the peripheral is the server, but it is not mandatory. For example, our nRF also acts as a client for a moment to request the MTU (section 8.1, step 4).
 
-Los datos del servidor están organizados en una jerarquía:
+The server data is organised in a hierarchy:
 
 ```
-Servicio (UUID)                       → p. ej. "CorPost Service"
- ├─ Característica (UUID, propiedades, valor)   → p. ej. "Reading"
- │   └─ Descriptor (p. ej. CCCD)
- ├─ Característica …
+Service (UUID)                                   → e.g. "CorPost Service"
+ ├─ Characteristic (UUID, properties, value)     → e.g. "Reading"
+ │   └─ Descriptor (e.g. CCCD)
+ ├─ Characteristic …
 ```
 
-- **Servicio:** un grupo de datos relacionados, identificado por un UUID.
-- **Característica:** un dato concreto, con su UUID, su **valor** (bytes) y sus **propiedades** (qué se puede hacer con él).
-- **Descriptor:** metadatos de una característica. El importante es el **CCCD** (siguiente apartado). Otro es el **CUD**, un nombre legible que muestran apps como nRF Connect.
+- **Service:** a group of related data, identified by a UUID.
+- **Characteristic:** a specific piece of data, with its UUID, its **value** (bytes) and its **properties** (what can be done with it).
+- **Descriptor:** metadata of a characteristic. The important one is the **CCCD** (next section). Another one is the **CUD**, a readable name that apps like nRF Connect show.
 
-Por debajo, cada elemento es un **atributo** con un número (*handle*). Las operaciones ATT trabajan con esos handles, y por eso el cliente hace un **descubrimiento de servicios** al conectar: averigua qué handle corresponde a cada UUID.
+Underneath, each element is an **attribute** with a number (*handle*). ATT operations work with those handles, which is why the client does a **service discovery** when connecting: it finds out which handle corresponds to each UUID.
 
 **UUIDs:**
-- Los servicios estándar del Bluetooth SIG usan UUIDs cortos de 16 bits. Por ejemplo, 0x180F es "Battery Service".
-- Los servicios propios, como el nuestro, usan **UUIDs de 128 bits** generados al azar, de modo que no chocan con nadie.
+- The standard Bluetooth SIG services use short 16-bit UUIDs. For example, 0x180F is "Battery Service".
+- Custom services, like ours, use randomly generated **128-bit UUIDs**, so they do not clash with anyone.
 
-### 7.5 Las formas de intercambiar datos
+### 7.5 The ways of exchanging data
 
-| Operación | Dirección | Confirmación | Uso en CorPost |
+| Operation | Direction | Confirmation | Use in CorPost |
 |---|---|---|---|
-| **Read** | El móvil pide y el nRF responde | Sí | No se usa |
-| **Write** | Móvil → nRF | Sí (el nRF acepta o devuelve un error) | Comandos y hora |
-| **Write without response** | Móvil → nRF | No | No se usa |
-| **Notify** | nRF → móvil, por iniciativa propia | No a nivel de aplicación (el Link Layer sí reintenta) | **Lecturas de postura** |
-| **Indicate** | nRF → móvil | Sí, el móvil confirma cada una | No se usa (es más lenta) |
+| **Read** | The phone asks and the nRF answers | Yes | Device ID |
+| **Write** | Phone → nRF | Yes (the nRF accepts or returns an error) | Commands and time |
+| **Write without response** | Phone → nRF | No | Not used |
+| **Notify** | nRF → phone, on its own initiative | Not at application level (the Link Layer does retry) | **Posture readings** |
+| **Indicate** | nRF → phone | Yes, the phone confirms each one | Not used (it is slower) |
 
-La diferencia importante es **Read frente a Notify**:
-- Con Read, el móvil tendría que preguntar continuamente "¿hay dato nuevo?" (*polling*), y eso gasta.
-- Con **Notify**, el nRF **empuja** el dato justo cuando tiene una medida nueva, que es lo que queremos.
+The important difference is **Read versus Notify**:
+- With Read, the phone would have to ask continuously "is there new data?" (*polling*), and that costs energy.
+- With **Notify**, the nRF **pushes** the data right when it has a new measurement, which is what we want.
 
-**CCCD: cómo se activan las notificaciones.** El nRF no puede enviar notificaciones a quien no las ha pedido. El móvil se **suscribe** escribiendo `0x0001` en el descriptor CCCD (*Client Characteristic Configuration Descriptor*) de la característica. Desde ese momento, cada notificación del nRF le llega; si escribe `0x0000`, se desuscribe. En la app nRF Connect es el botón de las tres flechas hacia abajo.
+**CCCD: how notifications are enabled.** The nRF cannot send notifications to someone who has not asked for them. The phone **subscribes** by writing `0x0001` into the CCCD (*Client Characteristic Configuration Descriptor*) of the characteristic. From then on, every notification from the nRF reaches it; if it writes `0x0000`, it unsubscribes. In the nRF Connect app it is the button with the three downward arrows.
 
-### 7.6 MTU: cuánto cabe en un mensaje
+### 7.6 MTU: how much fits in a message
 
-- El **ATT_MTU** es el tamaño máximo de un mensaje ATT. Por defecto es de **23 bytes**, de los que 3 son cabecera (opcode y handle), así que caben **20 bytes de datos**.
-- **Nuestro paquete mide 24 bytes**, así que no cabe con el MTU por defecto: el D3 pide un MTU de al menos 27.
-- Tras conectar, los dos lados negocian uno mayor (*MTU exchange*): cada uno dice el máximo que soporta y se usa el menor de los dos.
-- No hay que confundirlo con el **Data Length Extension** (DLE), que es el tamaño de la trama de radio del Link Layer: 27 bytes por defecto y hasta 251. Si un mensaje ATT no cabe en una trama, L2CAP lo parte en varias. Con DLE, nuestro paquete viaja en una sola trama.
+- The **ATT_MTU** is the maximum size of an ATT message. By default it is **23 bytes**, 3 of which are header (opcode and handle), so **20 bytes of data** fit.
+- **Our packet is 24 bytes**, so it does not fit with the default MTU: D3 asks for an MTU of at least 27.
+- After connecting, both sides negotiate a larger one (*MTU exchange*): each one says the maximum it supports and the smaller of the two is used.
+- It must not be confused with **Data Length Extension** (DLE), which is the size of the Link Layer radio frame: 27 bytes by default and up to 251. If an ATT message does not fit in one frame, L2CAP splits it into several. With DLE, our packet travels in a single frame.
 
-### 7.7 Seguridad: emparejamiento, cifrado y bonding
+### 7.7 Security: pairing, encryption and bonding
 
-**Sin seguridad, BLE no cifra nada:** cualquiera con un móvil y nRF Connect podría conectarse, leer los datos de postura (que el D3 trata como datos de salud) y enviar comandos. Además, alguien cerca con un *sniffer* podría capturar el tráfico.
+**Without security, BLE encrypts nothing:** anyone with a phone and nRF Connect could connect, read the posture data (which D3 treats as health data) and send commands. Also, someone nearby with a *sniffer* could capture the traffic.
 
-**Pairing (emparejamiento):** los dos dispositivos acuerdan una clave para cifrar el enlace. Lo gestiona la capa **SMP**. Hay dos generaciones:
+**Pairing:** both devices agree on a key to encrypt the link. The **SMP** layer handles it. There are two generations:
 
-- **LE Legacy Pairing (BLE 4.0/4.1):** la clave se deriva de un valor que un atacante que escuche el emparejamiento puede romper. **No se debe usar.**
-- **LE Secure Connections (BLE 4.2+):** usa **ECDH** con la curva P-256. Cada lado genera un par de claves pública y privada, se intercambian las públicas y ambos calculan el mismo secreto sin que viaje nunca por el aire. Aunque alguien escuche todo el emparejamiento, no puede obtener la clave. Es lo que pide el D3.
+- **LE Legacy Pairing (BLE 4.0/4.1):** the key is derived from a value that an attacker listening to the pairing can break. **It must not be used.**
+- **LE Secure Connections (BLE 4.2+):** uses **ECDH** with the P-256 curve. Each side generates a public and private key pair, they exchange the public ones and both compute the same secret without it ever travelling over the air. Even if someone listens to the whole pairing, they cannot obtain the key. It is what D3 asks for.
 
-**Autenticación: ¿hablo con quien creo?** ECDH protege contra quien escucha, pero no contra un atacante que se ponga **en medio** (*man-in-the-middle*, MITM) y haga de "dispositivo" ante el móvil y de "móvil" ante el dispositivo. Para evitarlo, el usuario debe confirmar algo que el atacante no puede ver. El método depende de lo que tenga cada dispositivo (sus **capacidades de E/S**):
+**Authentication: am I talking to who I think?** ECDH protects against eavesdroppers, but not against an attacker who gets **in the middle** (*man-in-the-middle*, MITM) and acts as the "device" towards the phone and as the "phone" towards the device. To prevent it, the user must confirm something the attacker cannot see. The method depends on what each device has (its **I/O capabilities**):
 
-| Método | Qué hace el usuario | ¿Protege contra MITM? |
+| Method | What the user does | Protects against MITM? |
 |---|---|---|
-| Just Works | Nada | **No** |
-| Numeric Comparison | Comprueba que los dos dispositivos muestran el mismo número de 6 cifras | Sí (los dos necesitan pantalla) |
-| **Passkey Entry** | Uno muestra un código de 6 cifras y el usuario lo teclea en el otro | **Sí** |
-| Out of Band (OOB) | La clave se intercambia por otro medio, por ejemplo NFC | Sí |
+| Just Works | Nothing | **No** |
+| Numeric Comparison | Checks that both devices show the same 6-digit number | Yes (both need a screen) |
+| **Passkey Entry** | One shows a 6-digit code and the user types it into the other | **Yes** |
+| Out of Band (OOB) | The key is exchanged by other means, for example NFC | Yes |
 
-**Niveles de seguridad** (modo 1 de LE):
-- Nivel 1: sin seguridad.
-- Nivel 2: cifrado sin autenticar (Just Works).
-- Nivel 3: cifrado y autenticado, con *legacy pairing*.
-- **Nivel 4: cifrado y autenticado con LE Secure Connections.** Es el que usamos.
+**Security levels** (LE mode 1):
+- Level 1: no security.
+- Level 2: encrypted but not authenticated (Just Works).
+- Level 3: encrypted and authenticated, with *legacy pairing*.
+- **Level 4: encrypted and authenticated with LE Secure Connections.** It is the one we use.
 
-**Cifrado:** con la clave acordada, el Link Layer cifra cada paquete con **AES-CCM de 128 bits**. CCM, además de cifrar, añade un código de integridad (MIC), de modo que un paquete modificado se descarta.
+**Encryption:** with the agreed key, the Link Layer encrypts every packet with **128-bit AES-CCM**. Besides encrypting, CCM adds an integrity code (MIC), so a modified packet is discarded.
 
-**Bonding:** consiste en **guardar** las claves tras el emparejamiento. En la siguiente conexión, los dos dispositivos simplemente reactivan el cifrado con la clave guardada, sin repetir el emparejamiento ni volver a pedir el código.
+**Bonding:** it means **storing** the keys after pairing. On the next connection, both devices simply reactivate encryption with the stored key, without repeating the pairing or asking for the code again.
 
-**Privacidad (direcciones aleatorias resolubles, RPA):**
-- Si un dispositivo se anuncia siempre con la misma dirección, cualquiera puede seguir a la persona que lo lleva.
-- Con privacidad, la dirección cambia periódicamente (cada 15 min por defecto). Solo los dispositivos emparejados, que tienen la clave IRK intercambiada en el bonding, saben reconocer que es el mismo.
+**Privacy (resolvable private addresses, RPA):**
+- If a device always advertises with the same address, anyone can track the person wearing it.
+- With privacy, the address changes periodically (every 15 min by default). Only paired devices, which have the IRK key exchanged during bonding, can recognise that it is the same one.
 
-**Permisos de las características:** cada atributo GATT declara qué nivel de seguridad exige. Si el móvil intenta leer o escribir sin cumplirlo, el servidor responde con un error (*Insufficient Authentication*). Los móviles reaccionan a ese error iniciando el emparejamiento automáticamente.
+**Characteristic permissions:** each GATT attribute declares which security level it requires. If the phone tries to read or write without meeting it, the server answers with an error (*Insufficient Authentication*). Phones react to that error by starting pairing automatically.
 
 ---
 
-## 8. BLE en CorPost
+## 8. BLE in CorPost
 
-### 8.1 El flujo completo
+### 8.1 The full flow
 
-1. El nRF arranca y hace **advertising** como "CorPost", con el UUID del servicio.
-2. La app **escanea**, lo encuentra filtrando por el UUID y se **conecta**.
-3. El nRF pide **seguridad de nivel 4**:
-   - **Primera vez:** empieza el **emparejamiento**. El nRF muestra un código de 6 cifras (por RTT en el PoC), el usuario lo teclea en el móvil y se crea el **bond**.
-   - **Siguientes veces:** se reactiva el cifrado con la clave guardada, sin pedir nada.
-4. El nRF pide un **MTU** de 247 y el móvil responde con el suyo. Basta con que sea ≥ 27.
-5. La app **descubre** el servicio y sus tres características.
-6. La app **escribe la hora UTC** en la característica **Time**, porque el nRF no tiene reloj real.
-7. La app **se suscribe** (CCCD) a **Reading**.
-8. Cada intervalo, el nRF mide y envía una **notificación** con el paquete de 24 B.
-9. Si el usuario cambia la configuración, la app **escribe** en **Command**: intervalo, tolerancia, recalibrar o vibración.
-10. Si se pierde la conexión (**supervision timeout**), el nRF sigue midiendo y vibrando, guarda las lecturas en el **búfer** y vuelve a anunciarse. Al reconectar se repiten los pasos 3-7 y el nRF envía en ráfaga todo lo acumulado.
+1. The nRF boots and **advertises** as "CorPost", with the service UUID.
+2. The app **scans**, finds it by filtering on the UUID and **connects**.
+3. The nRF requests **security level 4**:
+   - **First time:** **pairing** starts. The nRF shows a 6-digit code (over RTT in the PoC), the user types it on the phone and the **bond** is created.
+   - **Following times:** encryption is reactivated with the stored key, without asking anything.
+4. The nRF requests an **MTU** of 247 and the phone answers with its own. It only needs to be ≥ 27.
+5. The app **discovers** the service and its characteristics.
+6. The app **writes the UTC time** to the **Time** characteristic, because the nRF has no real-time clock.
+7. The app **subscribes** (CCCD) to **Reading**.
+8. Every interval, the nRF measures and sends a **notification** with the 24 B packet.
+9. If the user changes the settings, the app **writes** to **Command**: interval, tolerance, recalibrate or vibration.
+10. If the connection is lost (**supervision timeout**), the nRF keeps measuring and vibrating, stores the readings in the **buffer** and advertises again. On reconnection steps 3-7 are repeated and the nRF sends everything accumulated in a burst.
 
-### 8.2 GAP: advertising y conexión
+### 8.2 GAP: advertising and connection
 
-| Elemento | Valor | Dónde |
+| Element | Value | Where |
 |---|---|---|
-| Rol | Periférico, 1 conexión como máximo | `CONFIG_BT_PERIPHERAL`, `CONFIG_BT_MAX_CONN=1` |
-| Nombre | `CorPost` | `CONFIG_BT_DEVICE_NAME` |
-| Datos del anuncio | *Flags* (3 B) + UUID del servicio de 128 bits (18 B) + nombre (9 B) = 30 de 31 B | `ad[]` en [ble.c](src/ble.c) |
-| Intervalo de advertising | 100-150 ms (`BT_LE_ADV_CONN_FAST_2`) | `adv_work_handler` |
-| Parámetros preferidos de conexión | Intervalo 100-200 ms, latencia 4, *supervision timeout* 4 s | `CONFIG_BT_PERIPHERAL_PREF_*` en [prj.conf](prj.conf) |
+| Role | Peripheral, 1 connection at most | `CONFIG_BT_PERIPHERAL`, `CONFIG_BT_MAX_CONN=1` |
+| Name | `CorPost` | `CONFIG_BT_DEVICE_NAME` |
+| Advertising data | *Flags* (3 B) + 128-bit service UUID (18 B) + name (9 B) = 30 of 31 B | `ad[]` in [ble.c](src/ble.c) |
+| Advertising interval | 100-150 ms (`BT_LE_ADV_CONN_FAST_2`) | `adv_work_handler` |
+| Preferred connection parameters | Interval 100-200 ms, latency 4, *supervision timeout* 4 s | `CONFIG_BT_PERIPHERAL_PREF_*` in [prj.conf](prj.conf) |
 
-- **Sobre los parámetros de conexión:** con latencia 4, el nRF puede saltarse hasta 4 citas seguidas si no tiene nada que enviar. El timeout debe ser mayor que `(1 + latencia) × intervalo × 2` = 5 × 200 ms × 2 = 2 s, y 4 s lo cumple.
-- **El móvil decide:** Zephyr pide estos parámetros automáticamente 5 s después de conectar, pero el móvil puede no aceptarlos. Los valores reales aparecen en el RTT (`BLE: parametros actualizados ...`) y hay que anotarlos (sección 8.7).
-- **Tras una desconexión** se vuelve a anunciar automáticamente, en el *callback* `recycled`, que se llama cuando la conexión anterior ya está liberada.
+- **About the connection parameters:** with latency 4, the nRF can skip up to 4 meetings in a row if it has nothing to send. The timeout must be greater than `(1 + latency) × interval × 2` = 5 × 200 ms × 2 = 2 s, and 4 s meets it.
+- **The phone decides:** Zephyr requests these parameters automatically 5 s after connecting, but the phone may not accept them. The real values appear in RTT (`BLE: updated parameters ...`) and must be written down (section 8.7).
+- **After a disconnection** it advertises again automatically, in the `recycled` *callback*, which is called when the previous connection has been released.
 
-### 8.3 Seguridad implementada
+### 8.3 Implemented security
 
-| Medida | Cómo | Configuración |
+| Measure | How | Configuration |
 |---|---|---|
-| **Solo LE Secure Connections** | Se rechaza el *legacy pairing* | `CONFIG_BT_SMP_SC_ONLY=y` |
-| **Autenticado (anti-MITM) con passkey** | El nRF tiene "pantalla" (el RTT) y ningún teclado, así que su capacidad de E/S es *DisplayOnly* y el método es Passkey Entry: el nRF genera un código aleatorio de 6 cifras y el usuario lo teclea en el móvil. **Se rechaza Just Works** | `auth_passkey_display` en [ble.c](src/ble.c) |
-| **Nivel 4 en todo el servicio** | Las tres características (y el CCCD) tienen permisos `*_AUTHEN`. Sin emparejar no se puede leer, escribir ni suscribirse | `BT_GATT_PERM_*_AUTHEN` |
-| **El nRF pide la seguridad nada más conectar** | El emparejamiento empieza sin esperar a que la app toque una característica | `bt_conn_set_security(conn, BT_SECURITY_L4)` en `connected` |
-| **Doble comprobación antes de enviar** | Solo se notifica si el enlace tiene nivel ≥ 4. Así, un móvil emparejado que reconecta no recibe datos hasta que el cifrado se ha reactivado | `link_ready` |
-| **Bonding persistente** | Las claves se guardan en la partición `storage` de la flash y sobreviven a reinicios y reflasheos | `CONFIG_BT_SETTINGS`, `CONFIG_NVS` |
-| **Un solo móvil emparejado** | El D3 pide un enlace único con un solo edge. Un segundo móvil no puede emparejarse hasta borrar el bond actual con el **Botón 2** | `CONFIG_BT_MAX_PAIRED=1` |
-| **Privacidad** | El nRF se anuncia con una dirección aleatoria que cambia cada 15 min. El móvil emparejado la reconoce gracias a la IRK | `CONFIG_BT_PRIVACY=y` |
-| **Integridad** | Por radio, el MIC de AES-CCM. Además, el CRC-16 del paquete detecta errores entre el firmware y la app, por ejemplo al decodificar | Paquete de 24 B |
+| **LE Secure Connections only** | *Legacy pairing* is rejected | `CONFIG_BT_SMP_SC_ONLY=y` |
+| **Authenticated (anti-MITM) with passkey** | The nRF has a "screen" (RTT) and no keyboard, so its I/O capability is *DisplayOnly* and the method is Passkey Entry: the nRF generates a random 6-digit code and the user types it on the phone. **Just Works is rejected** | `auth_passkey_display` in [ble.c](src/ble.c) |
+| **Level 4 on the whole service** | All the characteristics (and the CCCD) have `*_AUTHEN` permissions. Without pairing it is not possible to read, write or subscribe | `BT_GATT_PERM_*_AUTHEN` |
+| **The nRF requests security as soon as it connects** | Pairing starts without waiting for the app to touch a characteristic | `bt_conn_set_security(conn, BT_SECURITY_L4)` in `connected` |
+| **Double check before sending** | It only notifies if the link has level ≥ 4. This way, a paired phone that reconnects receives no data until encryption has been reactivated | `link_ready` |
+| **Persistent bonding** | The keys are stored in the `storage` partition of the flash and survive resets and reflashes | `CONFIG_BT_SETTINGS`, `CONFIG_NVS` |
+| **A single paired phone** | D3 asks for a single link with a single edge. A second phone cannot pair until the current bond is deleted with **Button 2** | `CONFIG_BT_MAX_PAIRED=1` |
+| **Privacy** | The nRF advertises with a random address that changes every 15 min. The paired phone recognises it thanks to the IRK | `CONFIG_BT_PRIVACY=y` |
+| **Integrity** | Over the air, the AES-CCM MIC. In addition, the CRC-16 of the packet detects errors between the firmware and the app, for example when decoding | 24 B packet |
 
-**Limitaciones y decisiones del PoC:**
-- **El passkey se muestra por RTT.** En un producto real, sin pantalla, las opciones serían:
-  - un **passkey fijo impreso** en el dispositivo (más débil: si alguien lo ve una vez, lo sabe para siempre);
-  - **OOB por NFC** (el nRF52832 tiene NFC);
-  - un **LED o vibración** que indique el código.
-- **Cualquiera puede conectarse**, aunque no podrá emparejarse ni leer nada. Como solo se admite una conexión, un intruso conectado bloquearía al móvil legítimo (denegación de servicio). Una mejora sería, una vez emparejado, aceptar conexiones solo del móvil del bond (lista de filtrado del advertising).
-- **No hay actualización de firmware firmada.** El D3 la menciona como trabajo futuro.
+**Limitations and decisions of the PoC:**
+- **The passkey is shown over RTT.** In a real product without a screen, the options would be:
+  - a **fixed passkey printed** on the device (weaker: if someone sees it once, they know it forever);
+  - **OOB over NFC** (the nRF52832 has NFC);
+  - an **LED or vibration** that signals the code.
+- **Anyone can connect**, although they cannot pair or read anything. As only one connection is allowed, a connected intruder would block the legitimate phone (denial of service). An improvement would be, once paired, to accept connections only from the bonded phone (advertising filter list).
+- **There is no signed firmware update.** D3 mentions it as future work.
 
-### 8.4 GATT: el servicio CorPost
+### 8.4 GATT: the CorPost service
 
-UUID base, generado al azar: `bd5fXXXX-319b-420e-ae78-678d1c7cf46d`.
+Base UUID, randomly generated: `bd5fXXXX-319b-420e-ae78-678d1c7cf46d`.
 
-| Elemento | UUID | Propiedad | Permiso | Contenido |
+| Element | UUID | Property | Permission | Content |
 |---|---|---|---|---|
-| **Servicio CorPost** | `bd5f0001-319b-420e-ae78-678d1c7cf46d` | — | — | — |
-| **Reading** | `bd5f0002-319b-420e-ae78-678d1c7cf46d` | Notify | CCCD: lectura/escritura autenticada | Paquete de 24 B (8.5) |
-| **Command** | `bd5f0003-319b-420e-ae78-678d1c7cf46d` | Write | Escritura autenticada | Opcode (1 B) + parámetro (0-2 B) |
-| **Time** | `bd5f0004-319b-420e-ae78-678d1c7cf46d` | Write | Escritura autenticada | uint32 LE, segundos UTC desde 1970 |
-| **Device ID** | `bd5f0005-319b-420e-ae78-678d1c7cf46d` | Read | Lectura autenticada | 16 caracteres ASCII hex en mayúsculas (8 B) |
+| **CorPost service** | `bd5f0001-319b-420e-ae78-678d1c7cf46d` | — | — | — |
+| **Reading** | `bd5f0002-319b-420e-ae78-678d1c7cf46d` | Notify | CCCD: authenticated read/write | 24 B packet (8.5) |
+| **Command** | `bd5f0003-319b-420e-ae78-678d1c7cf46d` | Write | Authenticated write | Opcode (1 B) + parameter (0-2 B) |
+| **Time** | `bd5f0004-319b-420e-ae78-678d1c7cf46d` | Write | Authenticated write | uint32 LE, UTC seconds since 1970 |
+| **Device ID** | `bd5f0005-319b-420e-ae78-678d1c7cf46d` | Read | Authenticated read | 16 uppercase ASCII hex characters (8 B) |
 
-**Device ID:** es el identificador único de fábrica del chip (`FICR->DEVICEID`, 64 bits), leído con `hwinfo_get_device_id()` (`CONFIG_HWINFO=y`). Es el mismo desde cualquier móvil. La app lo lee tras emparejar y lo registra en el backend con `PATCH /me {"device_id": "..."}`; el backend lo valida (`^[0-9A-F]{16}$`) y es único por usuario. También se imprime por RTT al arrancar (`BLE: device ID = ...`).
+**Device ID:** it is the unique factory identifier of the chip (`FICR->DEVICEID`, 64 bits), read with `hwinfo_get_device_id()` (`CONFIG_HWINFO=y`). It is the same from any phone. The app reads it after pairing and registers it in the backend with `PUT /me/device {"device_id": "..."}`; the backend validates it (`^[0-9A-F]{16}$`) and it is unique per user. It is also printed over RTT on boot (`BLE: device ID = ...`).
 
-Cada característica tiene además un descriptor **CUD** con su nombre, para que nRF Connect lo muestre. Es público porque no contiene datos.
+Each characteristic also has a **CUD** descriptor with its name, so that nRF Connect shows it. It is public because it holds no data.
 
-**Comandos** (característica Command; todos los valores en little-endian):
+**Commands** (Command characteristic; all values in little-endian):
 
-| Opcode | Comando | Parámetro | Ejemplo (bytes en hex) | Validación |
+| Opcode | Command | Parameter | Example (bytes in hex) | Validation |
 |---|---|---|---|---|
-| `0x01` | Intervalo de medida | uint16, segundos | `01 1E 00` = 30 s; `01 B4 00` = 180 s | 5-3600 s |
-| `0x02` | Tolerancia | uint8, grados | `02 0A` = 10° | 1-90° |
-| `0x03` | Recalibrar (0°) | ninguno | `03` | — |
-| `0x04` | Vibración | uint8: 0 = off, 1 = on | `04 00` = desactivar | 0 o 1 |
+| `0x01` | Measurement interval | uint16, seconds | `01 1E 00` = 30 s; `01 B4 00` = 180 s | 5-3600 s |
+| `0x02` | Tolerance | uint8, degrees | `02 0A` = 10° | 1-90° |
+| `0x03` | Recalibrate (0°) | none | `03` | — |
+| `0x04` | Vibration | uint8: 0 = off, 1 = on | `04 00` = disable | 0 or 1 |
 
-- **Si el comando no es válido**, la escritura falla con un error ATT y la app lo recibe como error del *write*:
-  - opcode desconocido o valor fuera de rango: *Value Not Allowed*, 0x13;
-  - longitud incorrecta: *Invalid Attribute Length*, 0x0D.
-- **Cuándo se aplican:**
-  - El intervalo afecta a la espera en curso.
-  - La tolerancia se aplica desde la siguiente ventana.
-  - Recalibrar interrumpe la espera y empieza en menos de 100 ms. Si llega durante una ventana de medida, empieza al terminar esa ventana.
-- **Qué no hace la vibración off:** desactiva solo el aviso de mala postura. El pulso de confirmación de la calibración se mantiene.
-- **Nada de esto se guarda en flash:** al reiniciar se vuelve a los valores de [config.h](src/config.h). La app debería reenviar la configuración al conectar.
+- **If the command is not valid**, the write fails with an ATT error and the app receives it as a *write* error:
+  - unknown opcode or value out of range: *Value Not Allowed*, 0x13;
+  - wrong length: *Invalid Attribute Length*, 0x0D.
+- **When they are applied:**
+  - The interval affects the wait in progress.
+  - The tolerance is applied from the next window.
+  - Recalibrate interrupts the wait and starts in less than 100 ms. If it arrives during a measurement window, it starts when that window ends.
+- **What vibration off does not do:** it only disables the bad posture warning. The calibration confirmation pulse remains.
+- **None of this is stored in flash:** on reboot the values in [config.h](src/config.h) are restored. The app should resend the settings on connection.
 
-**Time:** la app escribe la hora UTC del móvil (4 B, LE) en cada conexión. El nRF guarda la pareja (hora recibida, uptime en ese momento) y, a partir de ahí, calcula `hora = hora_recibida + (uptime_lectura − uptime_recepción)`. El uptime lo cuenta el RTC del chip, que sigue funcionando sin conexión.
+**Time:** the app writes the phone's UTC time (4 B, LE) on every connection. The nRF stores the pair (received time, uptime at that moment) and from then on computes `time = received_time + (reading_uptime − reception_uptime)`. The uptime is counted by the chip's RTC, which keeps running without a connection.
 
-### 8.5 El paquete de lectura (24 B)
+### 8.5 The reading packet (24 B)
 
-| Offset | Campo | Tipo | Contenido en el firmware |
+| Offset | Field | Type | Content in the firmware |
 |---|---|---|---|
-| 0-5 | Aceleración X, Y, Z | 3 × int16 | Media de la ventana, en **mg** (1 LSB = 1 mg, incluye la gravedad) |
-| 6-11 | Velocidad angular X, Y, Z | 3 × int16 | Media de la ventana, en **1/16 °/s** (LSB del BNO055): dividir entre 16 |
-| 12-15 | Ángulo | float32 IEEE-754 | Grados respecto a la calibración. **0 si el estado es INVALID** |
-| 16 | Estado | uint8 | 0 = OK, 1 = BAD, 2 = INVALID (bits 2-7 a 0) |
-| 17 | Batería | uint8 | **0xFF = no disponible** (el PoC va por USB). En el producto, 0-100 % |
-| 18-21 | Timestamp | uint32 | Segundos UTC del final de la ventana |
-| 22-23 | CRC | uint16 | **CRC-16/CCITT-FALSE** de los bytes 0-21 |
+| 0-5 | Acceleration X, Y, Z | 3 × int16 | Window mean, in **mg** (1 LSB = 1 mg, includes gravity) |
+| 6-11 | Angular velocity X, Y, Z | 3 × int16 | Window mean, in **1/16 °/s** (BNO055 LSB): divide by 16 |
+| 12-15 | Angle | float32 IEEE-754 | Degrees relative to the calibration. **0 if the state is INVALID** |
+| 16 | State | uint8 | 0 = OK, 1 = BAD, 2 = INVALID (bits 2-7 are 0) |
+| 17 | Battery | uint8 | **0xFF = not available** (the PoC runs on USB). In the product, 0-100 % |
+| 18-21 | Timestamp | uint32 | UTC seconds at the end of the window |
+| 22-23 | CRC | uint16 | **CRC-16/CCITT-FALSE** of bytes 0-21 |
 
-- **Todo es little-endian.**
-- **El CRC** usa polinomio 0x1021, valor inicial 0xFFFF, sin reflexión y sin XOR final. Para comprobar una implementación: el CRC de la cadena ASCII `"123456789"` debe dar **0x29B1**. En el firmware es `crc16_itu_t(0xFFFF, ...)` de Zephyr.
-- **El ejemplo del D3 (sección 5.4 del documento base)** pone `batt_pct: 100`. Con el PoC llegará 255, y la app debe tratarlo como "sin dato".
+- **Everything is little-endian.**
+- **The CRC** uses polynomial 0x1021, initial value 0xFFFF, no reflection and no final XOR. To check an implementation: the CRC of the ASCII string `"123456789"` must be **0x29B1**. In the firmware it is Zephyr's `crc16_itu_t(0xFFFF, ...)`.
+- **The D3 example (section 5.4 of the base document)** sets `batt_pct: 100`. With the PoC 255 will arrive, and the app must treat it as "no data".
 
-Decodificación en la app (JavaScript/TypeScript):
+Decoding in the app (JavaScript/TypeScript):
 
 ```js
 function crc16ccittFalse(bytes) {          // bytes: Uint8Array
@@ -539,7 +538,7 @@ function crc16ccittFalse(bytes) {          // bytes: Uint8Array
   return crc;
 }
 
-function decodeReading(buf) {             // buf: ArrayBuffer de 24 B
+function decodeReading(buf) {             // buf: 24 B ArrayBuffer
   if (buf.byteLength !== 24) return null;
   const v = new DataView(buf);
   if (crc16ccittFalse(new Uint8Array(buf, 0, 22)) !== v.getUint16(22, true)) return null;
@@ -555,53 +554,53 @@ function decodeReading(buf) {             // buf: ArrayBuffer de 24 B
 }
 ```
 
-### 8.6 El búfer circular
+### 8.6 The circular buffer
 
-- **Siempre pasa por el búfer:** cada lectura se guarda primero en el búfer de 50 entradas (`ble_submit`) y después se intenta enviar (`ble_flush`). Si se envía, sale del búfer; si no, se queda.
-- **Cuándo se envía:** solo con el enlace **listo**, es decir:
-  - hay conexión;
-  - la seguridad es de nivel 4;
-  - la app está suscrita a Reading;
-  - el MTU es ≥ 27;
-  - **se ha recibido la hora**. Sin hora, el timestamp sería 0 y la app, que deduplica por `(device_id, timestamp)`, descartaría todas las lecturas menos una.
-- **Ráfaga al reconectar:** mientras espera al siguiente intervalo, el bucle llama a `ble_flush` cada 100 ms. En cuanto el enlace queda listo, sale la ráfaga con todo lo pendiente. La pila solo tiene 3 buffers de envío, así que a mitad de la ráfaga `bt_gatt_notify` **espera** a que se libere uno: la ráfaga avanza al ritmo del enlace y el hilo principal queda ocupado mientras tanto. Si la conexión se cae a mitad, `bt_gatt_notify` devuelve error, la lectura se queda en el búfer y se reintenta en la siguiente conexión.
-- **Búfer lleno:** se sobrescribe la lectura más antigua (D3) y el RTT lo indica. La app ve el hueco en los timestamps.
-- **Se guarda el uptime, no la hora UTC:** así, las lecturas tomadas **antes** de que la app escriba la hora (por ejemplo, después de reiniciar el nRF sin móvil cerca) reciben su timestamp correcto cuando la hora llega.
-- **El búfer está en RAM**, así que se pierde si el nRF se reinicia (documento base, sección 8).
-- **Cobertura:** con 50 lecturas, la desconexión que se puede cubrir depende del intervalo. Con 15 s son 12,5 min; con 3 min, 2,5 h.
+- **Everything goes through the buffer:** each reading is first stored in the 50-entry buffer (`ble_submit`) and then sending is attempted (`ble_flush`). If it is sent, it leaves the buffer; if not, it stays.
+- **When it is sent:** only with the link **ready**, that is:
+  - there is a connection;
+  - security is level 4;
+  - the app is subscribed to Reading;
+  - the MTU is ≥ 27;
+  - **the time has been received**. Without the time, the timestamp would be 0 and the app, which deduplicates by `(device_id, timestamp)`, would discard all readings but one.
+- **Burst on reconnection:** while waiting for the next interval, the loop calls `ble_flush` every 100 ms. As soon as the link is ready, the burst with everything pending goes out. The stack only has 3 send buffers, so in the middle of the burst `bt_gatt_notify` **waits** for one to be freed: the burst advances at the pace of the link and the main thread is busy meanwhile. If the connection drops halfway, `bt_gatt_notify` returns an error, the reading stays in the buffer and is retried on the next connection.
+- **Full buffer:** the oldest reading is overwritten (D3) and RTT reports it. The app sees the gap in the timestamps.
+- **The uptime is stored, not the UTC time:** this way, readings taken **before** the app writes the time (for example, after rebooting the nRF with no phone nearby) get their correct timestamp when the time arrives.
+- **The buffer is in RAM**, so it is lost if the nRF reboots (base document, section 8).
+- **Coverage:** with 50 readings, the disconnection that can be covered depends on the interval. With 15 s it is 12.5 min; with 3 min, 2.5 h.
 
-### 8.7 Guía de prueba con nRF Connect (móvil)
+### 8.7 Test guide with nRF Connect (phone)
 
-Se necesitan:
-- la app **nRF Connect for Mobile** (Android o iOS);
-- el DK conectado al PC con el visor RTT abierto, porque es donde sale el código de emparejamiento.
+You need:
+- the **nRF Connect for Mobile** app (Android or iOS);
+- the DK connected to the PC with the RTT viewer open, because that is where the pairing code appears.
 
-1. **Advertising.** En la pestaña *Scanner* aparece "CorPost". Anota el RSSI, el intervalo de advertising que muestra la app y el UUID del servicio.
-2. **Conectar.** Pulsa *Connect*:
-   - El RTT muestra `BLE: conectado a ...` y `CODIGO DE EMPAREJAMIENTO: xxxxxx`.
-   - El móvil pide un código: teclea ese.
-   - El RTT debe mostrar `seguridad nivel 4` y `emparejamiento completado, bond guardado`.
-3. **MTU y parámetros.** El RTT muestra `MTU actualizado tx=… rx=…` y, a los 5 s, `parametros actualizados intervalo=… latencia=… timeout=…`. Anótalos.
-4. **Servicio.** Abre el servicio desconocido `bd5f0001-…`. Deben verse Reading, Command y Time con sus nombres.
-5. **Hora.** En Time, pulsa la flecha de escribir:
-   - Elige *UINT32* (o *BYTE ARRAY* en little-endian).
-   - Escribe la hora UTC actual en segundos. Se obtiene, por ejemplo, en epochconverter.com o con `python -c "import time;print(int(time.time()))"`.
-   - El RTT muestra `BLE hora UTC = …`.
-6. **Notificaciones.** En Reading, pulsa el botón de las tres flechas. Tras la siguiente medida llega un valor de 24 B y el RTT muestra `BLE: 1 lectura(s) enviada(s)`. Comprueba los bytes con la tabla de la sección 8.5 (o con `decodeReading`).
-7. **Comandos.** En Command, escribe en hexadecimal:
-   - `011E00`: intervalo de 30 s;
-   - `020A`: tolerancia de 10°;
-   - `03`: recalibrar;
-   - `0400`: vibración desactivada.
+1. **Advertising.** "CorPost" appears in the *Scanner* tab. Write down the RSSI, the advertising interval shown by the app and the service UUID.
+2. **Connect.** Press *Connect*:
+   - RTT shows `BLE: connected to ...` and `PAIRING CODE: xxxxxx`.
+   - The phone asks for a code: type that one.
+   - RTT must show `BLE: security level 4` and `BLE: pairing complete, bond saved to flash`.
+3. **MTU and parameters.** RTT shows `BLE: MTU updated tx=… rx=…` and, after 5 s, `BLE: updated parameters interval=… latency=… timeout=…`. Write them down.
+4. **Service.** Open the unknown service `bd5f0001-…`. Reading, Command, Time and Device ID must appear with their names.
+5. **Time.** On Time, press the write arrow:
+   - Choose *UINT32* (or *BYTE ARRAY* in little-endian).
+   - Write the current UTC time in seconds. It can be obtained, for example, at epochconverter.com or with `python -c "import time;print(int(time.time()))"`.
+   - RTT shows `BLE UTC time = …`.
+6. **Notifications.** On Reading, press the three-arrow button. After the next measurement a 24 B value arrives and RTT shows `BLE: 1 reading(s) sent, 0 pending`. Check the bytes with the table in section 8.5 (or with `decodeReading`).
+7. **Commands.** On Command, write in hexadecimal:
+   - `011E00`: 30 s interval;
+   - `020A`: 10° tolerance;
+   - `03`: recalibrate;
+   - `0400`: vibration disabled.
 
-   Cada uno debe aparecer en el RTT y notarse en el comportamiento. Prueba también uno inválido, como `09`: el móvil debe mostrar un error.
-8. **Seguridad.**
-   - Con otro móvil (o tras borrar el emparejamiento en el móvil), intenta suscribirte o escribir sin emparejar: debe fallar.
-   - Con un bond ya guardado, un segundo móvil no puede emparejarse. El RTT muestra `emparejamiento fallido` y la pista del Botón 2.
-9. **Desconexión y búfer.**
-   - Desconecta (o aléjate o apaga el Bluetooth del móvil) durante varias medidas. El RTT muestra `enlace no listo, N lectura(s) en el bufer`.
-   - Reconecta, escribe la hora y suscríbete: debe llegar la ráfaga con las N lecturas, con timestamps espaciados según el intervalo.
-   - Comprueba también que **no pide el código otra vez** (bonding).
-10. **Evidencias.** Haz capturas del móvil y guarda el log RTT: sirven para la entrega individual y para rellenar la sección 4 del documento base.
+   Each one must appear in RTT and be noticeable in the behaviour. Also try an invalid one, such as `09`: the phone must show an error.
+8. **Security.**
+   - With another phone (or after deleting the pairing on the phone), try to subscribe or write without pairing: it must fail.
+   - With a bond already stored, a second phone cannot pair. RTT shows `BLE: pairing failed` and the Button 2 hint.
+9. **Disconnection and buffer.**
+   - Disconnect (or move away, or turn off the phone's Bluetooth) for several measurements. RTT shows `BLE: link not ready, N reading(s) in the buffer`.
+   - Reconnect, write the time and subscribe: the burst with the N readings must arrive, with timestamps spaced according to the interval.
+   - Also check that it **does not ask for the code again** (bonding).
+10. **Evidence.** Take screenshots on the phone and save the RTT log: they are useful for the individual deliverable and to fill in section 4 of the base document.
 
-**Si se emparejó y luego se borró el emparejamiento solo en el móvil**, el nRF aún guarda el bond antiguo y rechazará al "nuevo" móvil. Pulsa el Botón 2 en el DK para borrarlo y vuelve a emparejar.
+**If it was paired and then the pairing was deleted only on the phone**, the nRF still keeps the old bond and will reject the "new" phone. Press Button 2 on the DK to delete it and pair again.
