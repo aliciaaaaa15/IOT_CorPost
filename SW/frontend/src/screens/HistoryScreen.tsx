@@ -48,20 +48,52 @@ export function HistoryScreen() {
             <Text className="text-2xl font-extrabold text-[#101D35]">Posture Analytics</Text>
             <Text className="text-xs text-[#64748B]">Real-time biomechanical tracking</Text>
           </View>
-          <Pressable className="flex-row items-center bg-white border border-[#E2E8F0] px-3 py-1.5 rounded-full">
-            <Ionicons name="calendar-outline" size={14} color="#173B82" />
-            <Text className="text-xs font-semibold text-[#101D35] mx-1.5">
-              {analytics.dateLabel}
-            </Text>
-            <Ionicons name="chevron-down" size={12} color="#64748B" />
-          </Pressable>
+          <View className="flex-row items-center bg-white border border-[#E2E8F0] rounded-full px-1 py-1">
+            <Pressable
+              onPress={analytics.goPrev}
+              disabled={!analytics.canGoPrev}
+              className="p-1 rounded-full active:opacity-70"
+            >
+              <Ionicons
+                name="chevron-back"
+                size={14}
+                color={analytics.canGoPrev ? '#173B82' : '#CBD5E1'}
+              />
+            </Pressable>
+
+            <View className="flex-row items-center mx-1">
+              <Ionicons name="calendar-outline" size={13} color="#173B82" />
+              <Text className="text-xs font-semibold text-[#101D35] ml-1">
+                {analytics.dateLabel}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={analytics.goNext}
+              disabled={!analytics.canGoNext}
+              className="p-1 rounded-full active:opacity-70"
+            >
+              <Ionicons
+                name="chevron-forward"
+                size={14}
+                color={analytics.canGoNext ? '#173B82' : '#CBD5E1'}
+              />
+            </Pressable>
+          </View>
         </View>
 
         <PeriodSelector selected={analytics.period} onSelect={analytics.setPeriod} />
 
         <HourlyBreakdownCard
-          totalActiveHours={analytics.totalActiveHours}
-          bars={analytics.hourlyBars}
+          title={analytics.chartTitle}
+          totalReadings={analytics.totalReadings}
+          bars={analytics.bars}
+          period={analytics.period}
+          message={
+            analytics.isLoading
+              ? 'Loading...'
+              : analytics.error ?? (analytics.bars.length ? null : 'No readings in this period.')
+          }
         />
 
         <ActivityTimelineCard events={analytics.timeline} />
