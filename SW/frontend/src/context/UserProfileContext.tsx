@@ -33,6 +33,7 @@ export function UserProfileProvider({ children }: { children: React.ReactNode })
       reload();
     } else {
       setUser(null);
+      setLoadFailed(false);
     }
   }, [isAuthenticated, reload]);
 

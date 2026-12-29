@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
 import { UserProfileProvider } from '@/context/UserProfileContext';
+import { AccountGate } from '@/components/ui/AccountGate';
 
 function RootNavigator() {
   const { isAuthenticated, isLoading, isNewAccount } = useAuth();
@@ -50,6 +51,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: '#F4F7FD' },
         }}
       />
+      <AccountGate />
     </BleProvider>
   );
 }
