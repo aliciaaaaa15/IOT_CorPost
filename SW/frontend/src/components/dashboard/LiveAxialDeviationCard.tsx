@@ -34,14 +34,14 @@ export function LiveAxialDeviationCard({
         </View>
       </View>
 
-      {/* Etiquetas de rango */}
+      {/* Range labels */}
       <View className="flex-row justify-between mb-1.5">
         <Text className="text-[10px] text-[#64748B]">-20° Post</Text>
         <Text className="text-[10px] font-bold text-[#101D35]">0.0° Neutral</Text>
         <Text className="text-[10px] text-[#64748B]">+20° Ant</Text>
       </View>
 
-      {/* Barra de zonas */}
+      {/* Zone bar */}
       <View className="h-8 rounded-lg flex-row overflow-hidden relative bg-slate-100">
         <View className="flex-1 bg-rose-100/80 items-center justify-center">
           <Text className="text-[10px] font-semibold text-rose-700">Alert</Text>
@@ -53,14 +53,14 @@ export function LiveAxialDeviationCard({
           <Text className="text-[10px] font-semibold text-rose-700">Alert</Text>
         </View>
 
-        {/* Indicador dinámico */}
+        {/* Moving indicator */}
         <View
           style={{ left: `${markerPercent}%` }}
           className="absolute top-1 bottom-1 w-1 -ml-0.5 bg-[#059669] rounded-full"
         />
       </View>
 
-      {/* Mensaje de estado */}
+      {/* Status message */}
       <View className="mt-4 bg-[#F8FAFC] rounded-xl p-3 flex-row items-center border border-[#E2E8F0]">
         <Ionicons
           name={isOptimal ? 'checkmark-circle-outline' : 'alert-circle-outline'}

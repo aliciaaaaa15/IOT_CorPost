@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { corpostBleService } from "@/services/ble/corpostBleService";
 import { ApiError } from "@/services/api/apiClient";
+import { useAuth } from "@/context/AuthContext";
 import {
   readingsService,
   toBatchPayload,
@@ -39,6 +40,7 @@ interface BleContextValue {
   checkExistingConnection: (autoScanFallback?: boolean) => Promise<boolean>;
   connectDevice: () => Promise<boolean>;
   disconnectDevice: () => Promise<void>;
+  discardPendingReadings: () => Promise<void>;
   recalibrate: () => Promise<void>;
   setIntervalSeconds: (seconds: number) => Promise<void>;
   setToleranceDegrees: (degrees: number) => Promise<void>;
@@ -48,6 +50,7 @@ interface BleContextValue {
 const BleContext = createContext<BleContextValue | null>(null);
 
 export function BleProvider({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState<BleConnectionStatus>("disconnected");
   const [deviceInfo, setDeviceInfo] = useState<CorPostDeviceInfo | null>(null);
   const [latestReading, setLatestReading] = useState<PostureReading | null>(
@@ -56,14 +59,10 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const pendingReadingsRef = useRef<HWCompletePayload[]>([]);
-  const isFlushingRef = useRef(false);
+  const flushPromiseRef = useRef<Promise<void> | null>(null);
   const isCheckingRef = useRef(false);
 
-  const flushReadings = useCallback(async () => {
-    if (isFlushingRef.current || pendingReadingsRef.current.length === 0)
-      return;
-
-    isFlushingRef.current = true;
+  const uploadBatch = useCallback(async () => {
     const batch = pendingReadingsRef.current.splice(0, MAX_BATCH_READINGS);
     try {
       const { rejected } = await readingsService.storeBatch(batch);
@@ -71,19 +70,40 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
         // Count per error code, e.g. { READING_ANGLE_OUT_OF_RANGE: 2 }
         const byCode: Record<string, number> = {};
         for (const { code } of rejected) byCode[code] = (byCode[code] ?? 0) + 1;
-        console.warn(`[BLE] ${rejected.length} lecturas rechazadas por el backend:`, byCode);
+        console.warn(`[BLE] ${rejected.length} readings rejected by the backend:`, byCode);
       }
     } catch (err) {
-      console.warn("[BLE] Error subiendo lecturas a /readings/batch:", err);
+      console.warn("[BLE] Failed to upload readings to /readings/batch:", err);
       // Network, session and server errors are temporary: requeue the batch
       if (!(err instanceof ApiError && PERMANENT_ERROR_STATUSES.includes(err.status))) {
         pendingReadingsRef.current.unshift(...batch);
         trimQueue(pendingReadingsRef.current);
       }
-    } finally {
-      isFlushingRef.current = false;
     }
   }, []);
+
+  // Uploads one batch at a time. While one is in flight, callers get its promise
+  const flushReadings = useCallback((): Promise<void> => {
+    if (!flushPromiseRef.current && pendingReadingsRef.current.length > 0) {
+      flushPromiseRef.current = uploadBatch().finally(() => {
+        flushPromiseRef.current = null;
+      });
+    }
+    return flushPromiseRef.current ?? Promise.resolve();
+  }, [uploadBatch]);
+
+  // Drops the readings not uploaded yet, so deleted data is not sent again.
+  // Waits for the upload in flight, so the server gets it before the deletion request
+  const discardPendingReadings = useCallback(async () => {
+    pendingReadingsRef.current = [];
+    await flushPromiseRef.current;
+    pendingReadingsRef.current = []; // a failed upload puts its batch back
+  }, []);
+
+  // Readings left when a session ends must not be uploaded to the next account
+  useEffect(() => {
+    if (!isAuthenticated) discardPendingReadings();
+  }, [isAuthenticated, discardPendingReadings]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -109,7 +129,7 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     const hasPermissions = await corpostBleService.requestPermissions();
     if (!hasPermissions) {
-      setError("Permisos de Bluetooth denegados.");
+      setError("Bluetooth permissions denied.");
       setStatus("error");
       return false;
     }
@@ -133,7 +153,7 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
       setStatus("connected");
       return true;
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Error de conexión BLE";
+      const msg = e instanceof Error ? e.message : "BLE connection error";
       console.warn('[BLE] connectDevice error:', e);
       setError(msg);
       setStatus("error");
@@ -168,7 +188,7 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
 
         const btOn = await corpostBleService.isBluetoothOn();
         if (!btOn) {
-          setError("Activa el Bluetooth del móvil para continuar.");
+          setError("Turn on Bluetooth on your phone to continue.");
           return false;
         }
 
@@ -196,7 +216,7 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
           setStatus("connected");
           return true;
         } catch (err) {
-          console.warn("[BLE] Error en checkExistingConnection:", err);
+          console.warn("[BLE] checkExistingConnection failed:", err);
           setStatus("disconnected");
           return false;
         }
@@ -250,6 +270,7 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
         checkExistingConnection,
         connectDevice,
         disconnectDevice,
+        discardPendingReadings,
         recalibrate,
         setIntervalSeconds,
         setToleranceDegrees,

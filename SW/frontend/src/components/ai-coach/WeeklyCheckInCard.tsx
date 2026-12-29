@@ -26,7 +26,7 @@ export function WeeklyCheckInCard({
         Your Context & Ergonomic Feedback
       </Text>
 
-      {/* Botón generar reporte */}
+      {/* Generate report button */}
       <Pressable
         onPress={onGeneratePress}
         disabled={isGenerating}

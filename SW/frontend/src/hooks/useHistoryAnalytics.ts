@@ -24,10 +24,10 @@ function endOfDay(d: Date): Date {
   return out;
 }
 
-// Lunes como inicio de semana
+// Weeks start on Monday
 function startOfWeek(d: Date): Date {
   const out = startOfDay(d);
-  const day = out.getDay(); // 0 = dom, 1 = lun
+  const day = out.getDay(); // 0 = Sun, 1 = Mon
   const diff = day === 0 ? -6 : 1 - day;
   out.setDate(out.getDate() + diff);
   return out;
@@ -105,7 +105,7 @@ export function useHistoryAnalytics() {
 
   const { groupBy, chartTitle } = PERIOD_META[period];
 
-  // Buscar la fecha de la primera lectura registrada (para limitar el botón "<")
+  // Find the date of the first stored reading (limits the "<" button)
   useEffect(() => {
     let active = true;
     const earliest = new Date('2025-01-01T00:00:00Z');
@@ -117,7 +117,7 @@ export function useHistoryAnalytics() {
         setMinDate(startOfMonth(firstMonth));
       })
       .catch(() => {
-        // Si no hay datos o falla, mantenemos hoy como mínimo
+        // With no data or on failure, today stays as the minimum
       });
     return () => {
       active = false;
@@ -183,7 +183,7 @@ export function useHistoryAnalytics() {
 
   const handleSelectPeriod = (nextPeriod: HistoryPeriod) => {
     setPeriod(nextPeriod);
-    setSelectedDate(new Date()); // al cambiar de vista volvemos al día/semana/mes actual
+    setSelectedDate(new Date()); // changing the view goes back to the current day/week/month
   };
 
   const totalReadings = series.reduce((sum, p) => sum + p.total_readings, 0);
@@ -194,7 +194,7 @@ export function useHistoryAnalytics() {
   series: StatsPoint[],
   groupBy: StatsGroupBy
 ): HourlyBarData[] {
-  // Mapa rápido por clave de fecha local para cruzar con lo que devuelve el backend
+  // Index the backend points by local date key
   const byKey = new Map<string, StatsPoint>();
   for (const p of series) {
     const d = new Date(p.start);
@@ -231,7 +231,7 @@ export function useHistoryAnalytics() {
       });
     }
   } else {
-    // month: todas las semanas que tocan el mes seleccionado
+    // month: every week that overlaps the selected month
     const first = startOfMonth(anchor);
     const last = endOfMonth(anchor);
     let cursor = startOfWeek(first);

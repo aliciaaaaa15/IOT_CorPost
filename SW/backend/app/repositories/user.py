@@ -65,7 +65,7 @@ def set_device_id(db: Session, user: User, new_device_id: str | None) -> User:
         user.device_id = new_device_id
         db.commit()
     except IntegrityError:
-        # a device con only be registered for one user, device_id is unique
+        # a device can only be registered for one user, device_id is unique
         db.rollback()
         raise ConflictException(
             code=ResponseCode.DEVICE_ALREADY_REGISTERED,

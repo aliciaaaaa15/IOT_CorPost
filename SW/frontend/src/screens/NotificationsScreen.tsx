@@ -87,7 +87,7 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
           </View>
         )}
 
-        {/* Garantía de búfer FIFO */}
+        {/* FIFO buffer guarantee */}
         <View className="bg-[#EEF3FF] border border-[#DCE7FF] rounded-2xl p-3.5 flex-row items-center mt-2">
           <View className="w-8 h-8 rounded-full bg-white items-center justify-center mr-3">
             <Ionicons name="shield-outline" size={16} color="#173B82" />

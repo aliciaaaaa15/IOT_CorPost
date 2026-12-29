@@ -30,7 +30,7 @@ export function PostureScoreCard({
         </View>
       </View>
 
-      {/* Gauge circular */}
+      {/* Circular gauge */}
       <View className="w-40 h-40 rounded-full border-[10px] border-emerald-500 items-center justify-center my-2">
         <Text className="text-4xl font-extrabold text-[#173B82]">{scorePct === null ? '--' : `${scorePct}%`}</Text>
         <Text className="text-[11px] font-bold text-emerald-600 mt-1">{scorePct === null ? 'NO DATA' : '• ALIGNED'}</Text>

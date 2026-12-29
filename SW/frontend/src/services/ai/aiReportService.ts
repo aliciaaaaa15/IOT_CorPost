@@ -1,4 +1,4 @@
-// src/services/ai/mockAiReportService.ts
+// src/services/ai/aiReportService.ts
 import { WeeklyReportData } from '@/types/aiCoach';
 
 export const MOCK_WEEKLY_REPORT: WeeklyReportData = {
@@ -38,7 +38,7 @@ export const MOCK_WEEKLY_REPORT: WeeklyReportData = {
 };
 
 export async function generateWeeklyReportMock(reflection: string): Promise<WeeklyReportData> {
-  // Simula tiempo de procesamiento de la IA
+  // Simulates the AI processing time
   await new Promise((resolve) => setTimeout(resolve, 900));
 
   if (!reflection.trim()) {

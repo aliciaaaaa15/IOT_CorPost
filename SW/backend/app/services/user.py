@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.core import config
 from app.core.exceptions import ValidationException
 from app.core.response_codes import ResponseCode
-from app.core.security import hash_password, create_token
+from app.core.security import hash_password, verify_password, create_token
 
 from app.repositories import user as user_repository
 
@@ -36,6 +36,8 @@ def update_profile(
 ):
     # only the fields sent with a value (a null is treated as "not sent")
     fields = data.model_dump(exclude_none=True)
+    # not an update by itself: it only authorizes a password change
+    current_password = fields.pop("current_password", None)
 
     # validate there is at least one element to update
     if not fields:
@@ -43,6 +45,20 @@ def update_profile(
             code=ResponseCode.NO_DATA_PROVIDED,
             message="No user data to update was provided."
         )
+
+    # checked before touching the user, so a rejected request changes nothing
+    if "password" in fields:
+        # 400 and not 401: the session is valid, so the client must not try to refresh it
+        if not current_password:
+            raise ValidationException(
+                code=ResponseCode.CURRENT_PASSWORD_REQUIRED,
+                message="Enter your current password to set a new one."
+            )
+        if not verify_password(current_password, current_user.password_hash):
+            raise ValidationException(
+                code=ResponseCode.CURRENT_PASSWORD_INCORRECT,
+                message="The current password is incorrect."
+            )
 
     # validate user data to update
     if "username" in fields:

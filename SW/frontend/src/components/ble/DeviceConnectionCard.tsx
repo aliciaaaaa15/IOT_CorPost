@@ -71,7 +71,7 @@ export function DeviceConnectionCard({
         </View>
       </View>
 
-      {/* Checklist de ayuda para primera vinculación */}
+      {/* Help checklist for first-time pairing */}
       <View className="bg-[#F7F9FE] rounded-xl p-3 mb-4 gap-2 border border-[#E5EAF3]">
         <HelpRow icon="power-outline" text="Turn on your CorPost clip and keep it close." />
         <HelpRow icon="bluetooth-outline" text="Make sure phone Bluetooth is enabled." />

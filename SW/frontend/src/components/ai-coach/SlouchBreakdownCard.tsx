@@ -34,13 +34,13 @@ export function SlouchBreakdownCard({
         Distribution of spinal deviations captured by the CorPost thoracic sensor module.
       </Text>
 
-      {/* Barra proporcional */}
+      {/* Proportional bar */}
       <View className="h-2.5 rounded-full flex-row overflow-hidden mb-4 bg-slate-100">
         <View style={{ width: `${lumbarPct}%` }} className="bg-[#173B82] h-full" />
         <View style={{ width: `${cervicalPct}%` }} className="bg-[#3B82F6] h-full" />
       </View>
 
-      {/* Filas */}
+      {/* Rows */}
       <View className="gap-2.5 mb-3">
         <View className="flex-row items-center justify-between bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0]">
           <View className="flex-row items-center flex-1">

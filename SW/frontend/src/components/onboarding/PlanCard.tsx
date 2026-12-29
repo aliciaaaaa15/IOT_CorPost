@@ -25,7 +25,7 @@ export function PlanCard({ plan, selected, isCurrent, onSelect }: PlanCardProps)
           : 'border-[#E2E8F0]'
       }`}
     >
-      {/* Badge superior derecho */}
+      {/* Top right badge */}
       {plan.isRecommended ? (
         <View className="absolute top-0 right-0 bg-[#1764D8] px-4 py-1.5 rounded-bl-xl">
           <Text className="text-white text-xs font-bold">{plan.badgeText}</Text>

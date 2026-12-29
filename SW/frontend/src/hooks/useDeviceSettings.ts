@@ -13,6 +13,7 @@ export function useDeviceSettings() {
     setToleranceDegrees,
     recalibrate,
     disconnectDevice,
+    discardPendingReadings,
   } = useBle();
   const { user, unlinkDevice } = useUserProfile();
 
@@ -75,6 +76,8 @@ export function useDeviceSettings() {
           style: 'destructive',
           onPress: async () => {
             try {
+              // Before disconnecting, which would upload them
+              await discardPendingReadings();
               await disconnectDevice();
               await unlinkDevice();
             } catch (error) {

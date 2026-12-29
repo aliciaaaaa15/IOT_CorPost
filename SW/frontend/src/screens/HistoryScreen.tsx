@@ -24,7 +24,7 @@ export function HistoryScreen() {
         contentContainerClassName="pb-8"
         showsVerticalScrollIndicator={false}
       >
-        {/* Título y selector de fecha */}
+        {/* Title and date selector */}
         <View className="flex-row items-center justify-between mb-4">
           <View>
             <Text className="text-2xl font-extrabold text-[#101D35]">Posture Analytics</Text>

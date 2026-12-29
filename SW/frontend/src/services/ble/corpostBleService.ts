@@ -15,7 +15,7 @@ import {
 } from "@/utils/bleCodec";
 import { toByteArray } from "base64-js";
 
-// Helper para decodificar ASCII desde base64 sin depender de Buffer
+// Decodes ASCII from base64 without depending on Buffer
 function decodeAsciiBase64(b64: string): string {
   const bytes = toByteArray(b64);
   return String.fromCharCode(...bytes)
@@ -53,7 +53,7 @@ class CorPostBleService {
         if (!settled) {
           settled = true;
           this.manager.stopDeviceScan();
-          reject(new Error("No se encontró ningún dispositivo CorPost cerca."));
+          reject(new Error("No CorPost device found nearby."));
         }
       }, timeoutMs);
 
@@ -89,18 +89,18 @@ class CorPostBleService {
     onReading: (reading: PostureReading) => void,
     onDisconnect: () => void,
   ): Promise<CorPostDeviceInfo> {
-    // 1. Conectar (dispara el diálogo de Passkey en la primera vez)
+    // 1. Connect (the first time, this opens the passkey dialog)
     const alreadyConnected = await device.isConnected();
     let connected = alreadyConnected ? device : await device.connect();
-    // 2. Negociar MTU >= 27 para recibir paquetes de 24 B en Android
+    // 2. Negotiate MTU >= 27 to receive 24 B packets on Android
     if (!alreadyConnected && Platform.OS === "android") {
       connected = await connected.requestMTU(247);
     }
 
-    // 3. Descubrir servicio y características
+    // 3. Discover services and characteristics
     connected = await connected.discoverAllServicesAndCharacteristics();
 
-    // 4. Escribir hora UTC actual (obligatorio para que el nRF vacíe el búfer)
+    // 4. Write the current UTC time (required for the nRF to flush its buffer)
     const nowEpoch = Math.floor(Date.now() / 1000);
     await connected.writeCharacteristicWithResponseForService(
       CORPOST_UUIDS.SERVICE,
@@ -108,7 +108,7 @@ class CorPostBleService {
       encodeUtcTimeBase64(nowEpoch),
     );
 
-    // 5. Suscribirse a notificaciones de Reading
+    // 5. Subscribe to Reading notifications
     this.readingSub?.remove();
     this.readingSub = connected.monitorCharacteristicForService(
       CORPOST_UUIDS.SERVICE,
@@ -120,7 +120,7 @@ class CorPostBleService {
       },
     );
 
-    // 6. Escuchar desconexiones inesperadas
+    // 6. Listen for unexpected disconnections
     this.disconnectSub?.remove();
     this.disconnectSub = this.manager.onDeviceDisconnected(connected.id, () => {
       this.cleanupSubscriptions();
@@ -138,9 +138,9 @@ class CorPostBleService {
         CORPOST_UUIDS.DEVICE_ID,
       );
       deviceId = char.value ? decodeAsciiBase64(char.value) : null;
-      console.log("[BLE] DEVICE_ID leído:", deviceId);
+      console.log("[BLE] DEVICE_ID read:", deviceId);
     } catch (err) {
-      console.warn("[BLE] Error leyendo DEVICE_ID:", err);
+      console.warn("[BLE] Failed to read DEVICE_ID:", err);
       deviceId = null;
     }
 
@@ -154,7 +154,7 @@ class CorPostBleService {
 
   private async sendCommand(base64Payload: string): Promise<void> {
     if (!this.connectedDevice) {
-      throw new Error("Dispositivo CorPost no conectado.");
+      throw new Error("CorPost device not connected.");
     }
     await this.connectedDevice.writeCharacteristicWithResponseForService(
       CORPOST_UUIDS.SERVICE,

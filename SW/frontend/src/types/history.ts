@@ -2,9 +2,9 @@
 export type HistoryPeriod = 'day' | 'week' | 'month';
 
 export interface HourlyBarData {
-  label: string;       // Ej: '08', '09', ... '18'
-  goodPct: number;     // 0-100 (Azul)
-  slouchPct: number;   // 0-100 (Rojo)
-  walkingPct: number;  // 0-100 (Gris)
+  label: string;       // E.g. '08', '09', ... '18'
+  goodPct: number;     // 0-100 (blue)
+  slouchPct: number;   // 0-100 (red)
+  walkingPct: number;  // 0-100 (grey, not measured)
   isHighlight?: boolean;
 }

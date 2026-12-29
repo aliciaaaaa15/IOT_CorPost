@@ -98,7 +98,7 @@ if (!user) {
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        {/* Saludo */}
+        {/* Greeting */}
         <View className="flex-row items-center justify-between mb-1">
           <Text className="text-2xl font-extrabold text-[#173B82]">
             Hello, {user.username}
@@ -108,7 +108,7 @@ if (!user) {
           SPINAL SAGITTAL POSTURE • T1-T12 THORACIC SEGMENT
         </Text>
 
-        {/* Tarjeta de conexión BLE existente */}
+        {/* BLE connection card */}
         <DeviceStatusCard
           status={status}
           deviceInfo={deviceInfo}
@@ -124,7 +124,7 @@ if (!user) {
           isConnected={status === "connected"}
         />
 
-        {/* Nuevas tarjetas del diseño Stitch */}
+        {/* Posture cards */}
         <PostureScoreCard
           scorePct={dailySummary.goodPosturePct}
           trendText={dailySummary.vsYesterdayPct}

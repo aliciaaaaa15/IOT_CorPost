@@ -31,7 +31,7 @@ export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        {/* Badges de fecha e IA */}
+        {/* Date and AI badges */}
         <View className="flex-row items-center justify-between mb-4">
           <View className="flex-row items-center bg-white border border-[#E2E8F0] px-3 py-1.5 rounded-full">
             <Ionicons name="calendar-outline" size={13} color="#173B82" />

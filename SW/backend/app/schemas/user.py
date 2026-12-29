@@ -7,6 +7,8 @@ class UserUpdateInput(BaseModel):
     """Schema for updating the user data. All fields optional (at least one is required)."""
     username: str | None = None
     password: str | None = None
+    # required to change the password
+    current_password: str | None = None
     # StrictBool: only real JSON booleans are accepted ("yes", 1... are rejected)
     consent: StrictBool | None = None
     premium: StrictBool | None = None
