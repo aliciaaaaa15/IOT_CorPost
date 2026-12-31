@@ -1,11 +1,13 @@
 // src/screens/WeeklyReportScreen.tsx
 import React from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { MOCK_WEEKLY_REPORT } from '@/services/ai/aiReportService';
 import { SlouchBreakdownCard } from '@/components/ai-coach/SlouchBreakdownCard';
 import { RecommendationsCard } from '@/components/ai-coach/RecommendationsCard';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { HeaderIconButton } from '@/components/ui/HeaderIconButton';
 
 interface WeeklyReportScreenProps {
   onBack: () => void;
@@ -16,29 +18,20 @@ export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
-      {/* Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white border-b border-[#E2E8F0]">
-        <Pressable onPress={onBack} className="flex-row items-center py-1 pr-2">
-          <Ionicons name="arrow-back" size={20} color="#173B82" />
-          <Text className="text-xs font-bold text-[#173B82] ml-1">Back</Text>
-        </Pressable>
-        <Text className="text-sm font-extrabold text-[#101D35]" numberOfLines={1}>
-          Weekly Wellness Report
-        </Text>
-        <Pressable
+      <AppHeader title="Weekly Report" onBack={onBack}>
+        <HeaderIconButton
+          icon="share-social-outline"
+          label="Share report"
           onPress={() => Alert.alert('Share', 'Exporting summary coming soon.')}
-          className="p-1.5"
-        >
-          <Ionicons name="share-social-outline" size={20} color="#173B82" />
-        </Pressable>
-      </View>
+        />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-4"
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        {/* Badges de fecha e IA */}
+        {/* Date and AI badges */}
         <View className="flex-row items-center justify-between mb-4">
           <View className="flex-row items-center bg-white border border-[#E2E8F0] px-3 py-1.5 rounded-full">
             <Ionicons name="calendar-outline" size={13} color="#173B82" />

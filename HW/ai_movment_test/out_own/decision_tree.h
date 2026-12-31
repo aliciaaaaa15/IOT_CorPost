@@ -7,29 +7,29 @@
  *   f[5] = angle_max_dev
  * Returns 1 = window NOT valid (motion), 0 = valid. */
 static inline int window_is_moving(const float *f) {
-    if (f[2] <= 0.037705f) {
-        if (f[4] <= 3.272612f) {
-            if (f[4] <= 1.226612f) {
+    if (f[2] <= 0.041604f) {
+        if (f[4] <= 2.387167f) {
+            if (f[3] <= 0.122977f) {
                 return 0;
             } else {
                 return 0;
             }
         } else {
-            if (f[4] <= 4.349590f) {
-                return 1;
+            if (f[5] <= 4.145459f) {
+                return 0;
             } else {
                 return 1;
             }
         }
     } else {
         if (f[2] <= 0.067880f) {
-            if (f[4] <= 5.983502f) {
+            if (f[4] <= 4.020228f) {
                 return 1;
             } else {
                 return 1;
             }
         } else {
-            if (f[2] <= 0.087532f) {
+            if (f[2] <= 0.094135f) {
                 return 1;
             } else {
                 return 1;

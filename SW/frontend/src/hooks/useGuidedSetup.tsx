@@ -1,4 +1,4 @@
-// src/hooks/useGuidedSetup.ts
+// src/hooks/useGuidedSetup.tsx
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { useBle } from '@/context/BleContext';
@@ -41,13 +41,13 @@ export function useGuidedSetup() {
     });
   }, [isConnected, deviceInfo, linkedId]);
 
-  // Al entrar, detecta si el dispositivo ya está conectado/vinculado
+  // On entry, check whether the device is already connected/linked
   useEffect(() => {
     let mounted = true;
     (async () => {
       const found = await checkExistingConnection();
       if (mounted) {
-        if (found) setStep(2); // Salta a colocación anatómica
+        if (found) setStep(2); // Skip to anatomical placement
         setIsCheckingInitial(false);
       }
     })();

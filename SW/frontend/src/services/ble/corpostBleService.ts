@@ -1,6 +1,10 @@
 // src/services/ble/corpostBleService.ts
-import { CORPOST_UUIDS } from '@/constants/ble';
-import { CorPostDeviceInfo, PostureReading } from '@/types/ble';
+import { getItemAsync, setItemAsync, deleteItemAsync } from 'expo-secure-store';
+
+import { PermissionsAndroid, Platform } from "react-native";
+import { BleManager, Device, Subscription } from "react-native-ble-plx";
+import { CORPOST_UUIDS } from "@/constants/ble";
+import { CorPostDeviceInfo, PostureReading } from "@/types/ble";
 import {
   decodeReadingBase64,
   encodeIntervalCommand,
@@ -8,10 +12,18 @@ import {
   encodeToleranceCommand,
   encodeUtcTimeBase64,
   encodeVibrationCommand,
-} from '@/utils/bleCodec';
-import { Buffer } from 'buffer';
-import { PermissionsAndroid, Platform } from 'react-native';
-import { BleManager, Device, Subscription } from 'react-native-ble-plx';
+} from "@/utils/bleCodec";
+import { toByteArray } from "base64-js";
+
+// Decodes ASCII from base64 without depending on Buffer
+function decodeAsciiBase64(b64: string): string {
+  const bytes = toByteArray(b64);
+  return String.fromCharCode(...bytes)
+    .replace(/\0/g, "")
+    .trim();
+}
+
+const LAST_BLE_ID_KEY = "corpost_last_ble_id";
 
 class CorPostBleService {
   private manager = new BleManager();
@@ -20,7 +32,7 @@ class CorPostBleService {
   private disconnectSub: Subscription | null = null;
 
   async requestPermissions(): Promise<boolean> {
-    if (Platform.OS !== 'android') return true;
+    if (Platform.OS !== "android") return true;
 
     const results = await PermissionsAndroid.requestMultiple([
       PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
@@ -29,7 +41,7 @@ class CorPostBleService {
     ]);
 
     return Object.values(results).every(
-      (res) => res === PermissionsAndroid.RESULTS.GRANTED
+      (res) => res === PermissionsAndroid.RESULTS.GRANTED,
     );
   }
 
@@ -41,7 +53,7 @@ class CorPostBleService {
         if (!settled) {
           settled = true;
           this.manager.stopDeviceScan();
-          reject(new Error('No se encontró ningún dispositivo CorPost cerca.'));
+          reject(new Error("No CorPost device found nearby."));
         }
       }, timeoutMs);
 
@@ -63,7 +75,7 @@ class CorPostBleService {
             this.manager.stopDeviceScan();
             resolve(device);
           }
-        }
+        },
       );
     });
   }
@@ -75,28 +87,28 @@ class CorPostBleService {
   async connectAndSync(
     device: Device,
     onReading: (reading: PostureReading) => void,
-    onDisconnect: () => void
+    onDisconnect: () => void,
   ): Promise<CorPostDeviceInfo> {
-    // 1. Conectar (dispara el diálogo de Passkey en la primera vez)
-    let connected = await device.connect();
-
-    // 2. Negociar MTU >= 27 para recibir paquetes de 24 B en Android
-    if (Platform.OS === 'android') {
+    // 1. Connect (the first time, this opens the passkey dialog)
+    const alreadyConnected = await device.isConnected();
+    let connected = alreadyConnected ? device : await device.connect();
+    // 2. Negotiate MTU >= 27 to receive 24 B packets on Android
+    if (!alreadyConnected && Platform.OS === "android") {
       connected = await connected.requestMTU(247);
     }
 
-    // 3. Descubrir servicio y características
+    // 3. Discover services and characteristics
     connected = await connected.discoverAllServicesAndCharacteristics();
 
-    // 4. Escribir hora UTC actual (obligatorio para que el nRF vacíe el búfer)
+    // 4. Write the current UTC time (required for the nRF to flush its buffer)
     const nowEpoch = Math.floor(Date.now() / 1000);
     await connected.writeCharacteristicWithResponseForService(
       CORPOST_UUIDS.SERVICE,
       CORPOST_UUIDS.TIME,
-      encodeUtcTimeBase64(nowEpoch)
+      encodeUtcTimeBase64(nowEpoch),
     );
 
-    // 5. Suscribirse a notificaciones de Reading
+    // 5. Subscribe to Reading notifications
     this.readingSub?.remove();
     this.readingSub = connected.monitorCharacteristicForService(
       CORPOST_UUIDS.SERVICE,
@@ -105,10 +117,10 @@ class CorPostBleService {
         if (error || !characteristic?.value) return;
         const decoded = decodeReadingBase64(characteristic.value);
         if (decoded) onReading(decoded);
-      }
+      },
     );
 
-    // 6. Escuchar desconexiones inesperadas
+    // 6. Listen for unexpected disconnections
     this.disconnectSub?.remove();
     this.disconnectSub = this.manager.onDeviceDisconnected(connected.id, () => {
       this.cleanupSubscriptions();
@@ -117,44 +129,57 @@ class CorPostBleService {
     });
 
     this.connectedDevice = connected;
+    await setItemAsync(LAST_BLE_ID_KEY, connected.id).catch(() => {});
 
-    // Older firmware may not expose the ID: the connection still works
-    const deviceId = await connected
-      .readCharacteristicForService(CORPOST_UUIDS.SERVICE, CORPOST_UUIDS.DEVICE_ID)
-      .then((c) => (c.value ? Buffer.from(c.value, 'base64').toString('ascii').replace(/\0/g, '').trim().toUpperCase() : null))
-      .catch(() => null);
+    let deviceId: string | null = null;
+    try {
+      const char = await connected.readCharacteristicForService(
+        CORPOST_UUIDS.SERVICE,
+        CORPOST_UUIDS.DEVICE_ID,
+      );
+      deviceId = char.value ? decodeAsciiBase64(char.value) : null;
+      console.log("[BLE] DEVICE_ID read:", deviceId);
+    } catch (err) {
+      console.warn("[BLE] Failed to read DEVICE_ID:", err);
+      deviceId = null;
+    }
 
     return {
       id: connected.id,
       deviceId,
-      name: connected.name ?? 'CorPost Clip',
+      name: connected.name ?? "CorPost Clip",
       rssi: device.rssi ?? null,
     };
   }
 
   private async sendCommand(base64Payload: string): Promise<void> {
     if (!this.connectedDevice) {
-      throw new Error('Dispositivo CorPost no conectado.');
+      throw new Error("CorPost device not connected.");
     }
     await this.connectedDevice.writeCharacteristicWithResponseForService(
       CORPOST_UUIDS.SERVICE,
       CORPOST_UUIDS.COMMAND,
-      base64Payload
+      base64Payload,
     );
   }
 
   recalibrate = () => this.sendCommand(encodeRecalibrateCommand());
-  setInterval = (seconds: number) => this.sendCommand(encodeIntervalCommand(seconds));
-  setTolerance = (degrees: number) => this.sendCommand(encodeToleranceCommand(degrees));
-  setVibration = (enabled: boolean) => this.sendCommand(encodeVibrationCommand(enabled));
+  setInterval = (seconds: number) =>
+    this.sendCommand(encodeIntervalCommand(seconds));
+  setTolerance = (degrees: number) =>
+    this.sendCommand(encodeToleranceCommand(degrees));
+  setVibration = (enabled: boolean) =>
+    this.sendCommand(encodeVibrationCommand(enabled));
 
-  async disconnect(): Promise<void> {
-    this.cleanupSubscriptions();
-    if (this.connectedDevice) {
-      await this.connectedDevice.cancelConnection().catch(() => {});
-      this.connectedDevice = null;
-    }
+async disconnect(): Promise<void> {
+  this.cleanupSubscriptions();
+  if (this.connectedDevice) {
+    const id = this.connectedDevice.id;
+    await this.connectedDevice.cancelConnection().catch(() => {});
+    await this.manager.cancelDeviceConnection(id).catch(() => {});
+    this.connectedDevice = null;
   }
+}
 
   private cleanupSubscriptions(): void {
     this.readingSub?.remove();
@@ -164,14 +189,39 @@ class CorPostBleService {
   }
 
   async isBluetoothOn(): Promise<boolean> {
-  const state = await this.manager.state();
-  return state === 'PoweredOn';
+    const state = await this.manager.state();
+    return state === "PoweredOn";
+  }
+
+  async getAlreadyConnectedDevice(): Promise<Device | null> {
+    const devices = await this.manager.connectedDevices([
+      CORPOST_UUIDS.SERVICE,
+    ]);
+    if (devices.length > 0) return devices[0];
+
+    const savedBleId = await getItemAsync(LAST_BLE_ID_KEY).catch(() => null);
+    if (savedBleId) {
+      const known = await this.manager.devices([savedBleId]);
+      if (known.length > 0) return known[0];
+    }
+
+    return null;
+  }
+
+  hasActiveConnection(): boolean {
+  return this.connectedDevice !== null;
 }
 
-async getAlreadyConnectedDevice(): Promise<Device | null> {
-  const devices = await this.manager.connectedDevices([CORPOST_UUIDS.SERVICE]);
-  return devices.length > 0 ? devices[0] : null;
+  getActiveDeviceInfo(): CorPostDeviceInfo | null {
+    if (!this.connectedDevice) return null;
+    return {
+      id: this.connectedDevice.id,
+      deviceId: null,
+      name: this.connectedDevice.name ?? 'CorPost Clip',
+      rssi: null,
+    };
+  }
 }
-}
+
 
 export const corpostBleService = new CorPostBleService();

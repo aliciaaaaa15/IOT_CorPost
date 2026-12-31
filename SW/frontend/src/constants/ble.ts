@@ -10,6 +10,6 @@ export const CORPOST_UUIDS = {
 export const CORPOST_OPCODES = {
   SET_INTERVAL:  0x01, // uint16 LE (5-3600 s)
   SET_TOLERANCE: 0x02, // uint8 (1-90°)
-  RECALIBRATE:   0x03, // sin parámetro
-  SET_VIBRATION: 0x04, // uint8 (0 o 1)
+  RECALIBRATE:   0x03, // no parameter
+  SET_VIBRATION: 0x04, // uint8 (0 or 1)
 } as const;

@@ -109,7 +109,7 @@ class TestUpdateProfile:
         assert error_code(r) == "USERNAME_TOO_SHORT"
 
     def test_invalid_password(self, client, auth_headers):
-        r = client.patch("/me", json={"password": "short"}, headers=auth_headers)
+        r = client.patch("/me", json={"password": "short", "current_password": "Secret123"}, headers=auth_headers)
         assert error_code(r) == "PASSWORD_TOO_SHORT"
 
     def test_device_id_cannot_be_set_here(self, client, auth_headers):
@@ -118,8 +118,29 @@ class TestUpdateProfile:
         assert error_code(r) == "NO_DATA_PROVIDED"
         assert client.get("/me", headers=auth_headers).json()["device_id"] is None
 
+    @pytest.mark.parametrize("extra, code", [
+        ({}, "CURRENT_PASSWORD_REQUIRED"),
+        ({"current_password": ""}, "CURRENT_PASSWORD_REQUIRED"),
+        ({"current_password": "WrongPass1"}, "CURRENT_PASSWORD_INCORRECT"),
+    ])
+    def test_password_change_needs_current_password(self, client, registered_user, auth_headers, extra, code):
+        r = client.patch("/me", json={"password": "NewSecret456", "username": "Other", **extra}, headers=auth_headers)
+        assert r.status_code == 400
+        assert error_code(r) == code
+        # nothing changed: same username, old password still works
+        assert client.get("/me", headers=auth_headers).json()["username"] != "Other"
+        assert login(client, registered_user["email"], registered_user["password"])
+
+    def test_current_password_alone_is_not_an_update(self, client, auth_headers):
+        r = client.patch("/me", json={"current_password": "Secret123"}, headers=auth_headers)
+        assert error_code(r) == "NO_DATA_PROVIDED"
+
     def test_password_change(self, client, registered_user, auth_headers):
-        r = client.patch("/me", json={"password": "NewSecret456"}, headers=auth_headers)
+        r = client.patch(
+            "/me",
+            json={"password": "NewSecret456", "current_password": registered_user["password"]},
+            headers=auth_headers,
+        )
         assert r.status_code == 200
         body = r.json()
         # fresh tokens so the caller keeps the session

@@ -18,7 +18,7 @@ export function useSystemNotifications() {
   const [isCalibrating, setIsCalibrating] = useState(false);
 
   const isConnected = status === 'connected';
-  const batteryPct = latestReading?.batt_pct ?? 9; // Mock 9% si el PoC está en USB (null)
+  const batteryPct = latestReading?.batt_pct ?? 9; // Mock 9% when the PoC runs on USB (null)
   const shiftDelta = latestReading ? latestReading.angle_deg : 14.2;
 
   const activeAlertsCount =

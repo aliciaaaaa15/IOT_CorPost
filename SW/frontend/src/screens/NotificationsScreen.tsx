@@ -1,12 +1,14 @@
 // src/screens/NotificationsScreen.tsx
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useSystemNotifications } from '@/hooks/useSystemNotifications';
 import { BatteryAlertCard } from '@/components/notifications/BatteryAlertCard';
 import { DisconnectedAlertCard } from '@/components/notifications/DisconnectedAlertCard';
 import { ClipShiftAlertCard } from '@/components/notifications/ClipShiftAlertCard';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
 
 interface NotificationsScreenProps {
   onBack: () => void;
@@ -14,7 +16,6 @@ interface NotificationsScreenProps {
 
 export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
   const {
-    isConnected,
     batteryPct,
     shiftDelta,
     activeAlertsCount,
@@ -32,25 +33,9 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
-      {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white border-b border-[#E2E8F0]">
-        <View className="flex-row items-center">
-          <Pressable onPress={onBack} className="p-1 mr-2">
-            <Ionicons name="arrow-back" size={21} color="#173B82" />
-          </Pressable>
-          <Ionicons name="pulse" size={18} color="#173B82" />
-          <Text className="text-base font-extrabold text-[#173B82] ml-1.5">CorPost</Text>
-        </View>
-
-        <View className="flex-row items-center gap-2">
-          <View className="bg-[#F1F5F9] px-3 py-1 rounded-full">
-            <Text className="text-[11px] font-semibold text-[#475569]">
-              {activeAlertsCount} System {activeAlertsCount === 1 ? 'State' : 'States'}
-            </Text>
-          </View>
-          <Ionicons name="bluetooth" size={18} color={isConnected ? '#2563EB' : '#94A3B8'} />
-        </View>
-      </View>
+      <AppHeader title="Notifications" onBack={onBack}>
+        <DeviceStatusPills />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-5"
@@ -59,7 +44,7 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
       >
         <View className="self-start bg-[#E2ECFF] px-3 py-1 rounded-full mb-2">
           <Text className="text-[10px] font-bold text-[#2563EB]">
-            • Runtime Diagnostics & Overlays
+            • {activeAlertsCount} System {activeAlertsCount === 1 ? 'State' : 'States'}
           </Text>
         </View>
 
@@ -102,7 +87,7 @@ export function NotificationsScreen({ onBack }: NotificationsScreenProps) {
           </View>
         )}
 
-        {/* Garantía de búfer FIFO */}
+        {/* FIFO buffer guarantee */}
         <View className="bg-[#EEF3FF] border border-[#DCE7FF] rounded-2xl p-3.5 flex-row items-center mt-2">
           <View className="w-8 h-8 rounded-full bg-white items-center justify-center mr-3">
             <Ionicons name="shield-outline" size={16} color="#173B82" />

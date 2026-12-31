@@ -37,14 +37,14 @@ function decodeReading(base64Value: string): PostureReading | null {
   const az = v.getInt16(4, true);
   const batt = v.getUint8(17);
 
-  // Cálculo aproximado de Pitch y Roll desde acc_mg para la UI
+  // Approximate pitch and roll from acc_mg, for the UI
   const pitch = Math.atan2(ax, Math.sqrt(ay * ay + az * az)) * (180 / Math.PI);
   const roll = Math.atan2(ay, az) * (180 / Math.PI);
 
   return {
     angle_deg: v.getFloat32(12, true),
     status: (['OK', 'BAD', 'INVALID'][v.getUint8(16) & 0b11] as PostureReading['status']) ?? 'INVALID',
-    batt_pct: batt <= 100 ? batt : null, // 0xFF en el PoC = null
+    batt_pct: batt <= 100 ? batt : null, // 0xFF in the PoC = null
     pitch_deg: pitch,
     roll_deg: roll,
   };
@@ -53,7 +53,7 @@ function decodeReading(base64Value: string): PostureReading | null {
 export function useCorPostSetup() {
   const managerRef = useRef(new BleManager());
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [statusText, setStatusText] = useState('Listo para escanear');
+  const [statusText, setStatusText] = useState('Ready to scan');
   const [device, setDevice] = useState<Device | null>(null);
   const [rssi, setRssi] = useState<number | null>(null);
   const [reading, setReading] = useState<PostureReading | null>(null);
@@ -77,7 +77,7 @@ export function useCorPostSetup() {
 
   const startScanAndConnect = async () => {
     await requestPermissions();
-    setStatusText('Buscando CorPost...');
+    setStatusText('Searching for CorPost...');
 
     managerRef.current.startDeviceScan([CORPOST_UUIDS.SERVICE], null, async (error, scannedDevice) => {
       if (error) {
@@ -87,7 +87,7 @@ export function useCorPostSetup() {
       if (scannedDevice) {
         managerRef.current.stopDeviceScan();
         setRssi(scannedDevice.rssi);
-        setStatusText('Conectando y emparejando...');
+        setStatusText('Connecting and pairing...');
 
         try {
           let connected = await scannedDevice.connect();
@@ -96,7 +96,7 @@ export function useCorPostSetup() {
           }
           connected = await connected.discoverAllServicesAndCharacteristics();
 
-          // 1. Escribir hora UTC actual (uint32 little-endian)
+          // 1. Write the current UTC time (uint32 little-endian)
           const timeBuf = Buffer.alloc(4);
           timeBuf.writeUInt32LE(Math.floor(Date.now() / 1000), 0);
           await connected.writeCharacteristicWithResponseForService(
@@ -105,7 +105,7 @@ export function useCorPostSetup() {
             timeBuf.toString('base64')
           );
 
-          // 2. Suscribirse a Reading (Notify)
+          // 2. Subscribe to Reading (Notify)
           connected.monitorCharacteristicForService(
             CORPOST_UUIDS.SERVICE,
             CORPOST_UUIDS.READING,
@@ -119,9 +119,9 @@ export function useCorPostSetup() {
 
           setDevice(connected);
           setStatusText('Sincronizado');
-          setStep(3); // Avanzamos a calibración (o a step 2 si quieres pausar en colocación)
+          setStep(3); // Move on to calibration (or to step 2 to pause on placement)
         } catch (e: any) {
-          setStatusText(`Error de conexión: ${e.message}`);
+          setStatusText(`Connection error: ${e.message}`);
         }
       }
     });

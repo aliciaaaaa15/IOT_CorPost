@@ -35,7 +35,7 @@ export function decodeReadingBase64(base64Value: string): PostureReading | null 
   const batt = view.getUint8(17);
   const statusCode = view.getUint8(16) & 0b11;
 
-  // Cálculo de pitch y roll a partir del vector gravedad para la UI de calibración
+  // Pitch and roll from the gravity vector, for the calibration UI
   const pitch_deg = Math.atan2(ax, Math.sqrt(ay * ay + az * az)) * (180 / Math.PI);
   const roll_deg = Math.atan2(ay, az) * (180 / Math.PI);
 

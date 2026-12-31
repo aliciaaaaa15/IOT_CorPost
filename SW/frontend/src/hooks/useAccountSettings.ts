@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 export function useAccountSettings() {
-  const { disconnectDevice } = useBle();
+  const { disconnectDevice, discardPendingReadings } = useBle();
   const { user, updateProfile } = useUserProfile();
   const { logout } = useAuth();
 
@@ -41,7 +41,12 @@ export function useAccountSettings() {
         Alert.alert(passwordCheck.errorTitle!, passwordCheck.errorMessage);
         return;
       }
+      if (!currentPassword) {
+        Alert.alert('Current password', 'Enter your current password to set a new one.');
+        return;
+      }
       changes.password = newPassword;
+      changes.current_password = currentPassword;
     }
 
     // PATCH /me needs at least one field
@@ -72,6 +77,7 @@ export function useAccountSettings() {
           style: 'destructive',
           onPress: async () => {
             try {
+              await discardPendingReadings();
               await userService.deleteData();
               Alert.alert('Data Deleted', 'Your readings and reports have been deleted.');
             } catch (error) {
@@ -94,6 +100,7 @@ export function useAccountSettings() {
           style: 'destructive',
           onPress: async () => {
             try {
+              await discardPendingReadings();
               await userService.deleteAccount();
               await disconnectDevice();
               await logout();

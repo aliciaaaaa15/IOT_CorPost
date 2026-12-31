@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AccountGate } from '@/components/ui/AccountGate';
 import { UserProfileProvider } from '@/context/UserProfileContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
@@ -53,6 +54,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: '#F4F7FD' },
         }}
       />
+      <AccountGate />
     </BleProvider>
   );
 }

@@ -35,7 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     });
 
-    // 2. Restore session and any pending post-registration plan selection
+    // 2. Restore the stored session, if any
     async function restoreSession() {
       try {
         const tokens = await tokenStorage.getTokens();

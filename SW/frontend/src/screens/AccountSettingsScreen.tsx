@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { PrivacyControlsCard } from '@/components/settings/PrivacyControlsCard';
 import { useAccountSettings } from '@/hooks/useAccountSettings';
+import { AppHeader } from '@/components/ui/AppHeader';
 
 interface AccountSettingsScreenProps {
   onBack: () => void;
@@ -29,15 +30,7 @@ export function AccountSettingsScreen({ onBack, onChangePlan }: AccountSettingsS
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
-      {/* Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white border-b border-[#E2E8F0]">
-        <Pressable onPress={onBack} className="flex-row items-center py-1 pr-2">
-          <Ionicons name="arrow-back" size={20} color="#173B82" />
-          <Text className="text-xs font-bold text-[#173B82] ml-1">Settings</Text>
-        </Pressable>
-        <Text className="text-sm font-extrabold text-[#101D35]">Account Settings</Text>
-        <View className="w-16" />
-      </View>
+      <AppHeader title="Account Settings" onBack={onBack} />
 
       <ScrollView
         className="flex-1 px-5 pt-5"

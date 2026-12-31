@@ -1,50 +1,50 @@
-# Plan de prueba de integración
+# Integration test plan
 
-## Antes de abrir la app
-- [ ] Firmware CorPost ejecutándose y anunciando `CorPost`.
-- [ ] RTT abierto en el ordenador.
-- [ ] Passkey visible en RTT para la primera vinculación.
-- [ ] Bluetooth del teléfono activado.
-- [ ] App instalada como development build (no Expo Go).
+## Before opening the app
+- [ ] CorPost firmware running and advertising `CorPost`.
+- [ ] RTT open on the computer.
+- [ ] Passkey visible in RTT for the first pairing.
+- [ ] Phone Bluetooth turned on.
+- [ ] App installed as a development build (not Expo Go).
 
-## Prueba 1 – Descubrimiento
-- [ ] La app obtiene permiso Bluetooth.
-- [ ] Encuentra el dispositivo por el UUID de servicio.
-- [ ] Muestra nombre, identificador BLE y RSSI.
+## Test 1 – Discovery
+- [ ] The app gets the Bluetooth permission.
+- [ ] It finds the device by its service UUID.
+- [ ] It shows the name, BLE identifier and RSSI.
 
-## Prueba 2 – Conexión y seguridad
-- [ ] Conecta.
-- [ ] El sistema operativo solicita pairing si es la primera vez.
-- [ ] Introducir el passkey de RTT.
-- [ ] RTT indica nivel de seguridad 4 y bonding completado.
-- [ ] La app descubre el servicio y las tres características.
+## Test 2 – Connection and security
+- [ ] Connect.
+- [ ] The operating system asks to pair if it is the first time.
+- [ ] Enter the passkey shown in RTT.
+- [ ] RTT shows `BLE: security level 4` and `BLE: pairing complete, bond saved to flash`.
+- [ ] The app discovers the service and its characteristics.
 
-## Prueba 3 – Hora
-- [ ] La app escribe 4 bytes en Time.
-- [ ] RTT muestra `BLE hora UTC = ...`.
-- [ ] Verificar que el valor corresponde al epoch actual en segundos.
+## Test 3 – Time
+- [ ] The app writes 4 bytes to Time.
+- [ ] RTT shows `BLE UTC time = ...`.
+- [ ] Check that the value matches the current epoch in seconds.
 
-## Prueba 4 – Notificaciones
-- [ ] La app activa la suscripción de Reading.
-- [ ] Esperar al siguiente ciclo de medición.
-- [ ] La app recibe 24 bytes.
-- [ ] CRC correcto.
-- [ ] Valores de acelerómetro, giroscopio, ángulo, estado y timestamp razonables.
+## Test 4 – Notifications
+- [ ] The app enables the Reading subscription.
+- [ ] Wait for the next measurement cycle.
+- [ ] The app receives 24 bytes.
+- [ ] CRC is correct.
+- [ ] Accelerometer, gyroscope, angle, status and timestamp values are reasonable.
 
-## Prueba 5 – Comandos
-- [ ] Enviar `03` y verificar la recalibración (dos pulsos).
-- [ ] Enviar `011E00` y verificar intervalo 30 s en RTT.
-- [ ] Enviar `020A` y verificar tolerancia 10° en RTT.
-- [ ] Enviar `0400` y `0401` y comprobar la vibración.
+## Test 5 – Commands
+- [ ] Send `03` and check the recalibration (two pulses).
+- [ ] Send `011E00` and check the 30 s interval in RTT.
+- [ ] Send `020A` and check the 10° tolerance in RTT.
+- [ ] Send `0400` and `0401` and check the vibration.
 
-## Prueba 6 – Reconexión
-- [ ] Desconectar desde la app.
-- [ ] Volver a escanear y conectar.
-- [ ] Comprobar que el bond evita introducir otra vez el passkey.
-- [ ] Comprobar recepción de lecturas almacenadas en el buffer.
+## Test 6 – Reconnection
+- [ ] Disconnect from the app.
+- [ ] Scan and connect again.
+- [ ] Check that the bond avoids entering the passkey again.
+- [ ] Check that the readings stored in the buffer are received.
 
-## Evidencias a guardar
-- Captura de la app conectada.
-- Captura de una lectura recibida y CRC válido.
-- RTT mostrando la hora y comandos recibidos.
-- RTT mostrando `seguridad nivel 4` y `bond guardado`.
+## Evidence to save
+- Screenshot of the connected app.
+- Screenshot of a received reading with a valid CRC.
+- RTT showing the time and the received commands.
+- RTT showing `security level 4` and `bond saved to flash`.
