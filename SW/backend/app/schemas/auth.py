@@ -22,6 +22,19 @@ class RefreshInput(BaseModel):
     """Schema to refresh access token"""
     refresh_token: str
 
+# POST /auth/forgot-password
+class ForgotPasswordInput(BaseModel):
+    """Schema to request a password recovery code by email"""
+    email: str
+
+
+# POST /auth/reset-password
+class ResetPasswordInput(BaseModel):
+    """Schema to set a new password with the code received by email"""
+    email: str
+    code: str
+    new_password: str
+
 
 # --- OUTPUT SCHEMAS (Response Bodies) ---
 
@@ -44,3 +57,9 @@ class RefreshResponse(BaseModel):
     """Schema to refresh access token"""
     access_token: str
     token_type: str = "bearer"
+
+
+# POST /auth/forgot-password, POST /auth/reset-password
+class MessageResponse(BaseModel):
+    """Schema for a plain confirmation message"""
+    message: str

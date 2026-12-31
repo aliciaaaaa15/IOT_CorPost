@@ -1,9 +1,9 @@
-import React from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { FormInput } from '@/components/ui/FormInput';
 import { FormLabel } from '@/components/ui/FormLabel';
 import { useLoginForm } from '@/hooks/useLoginForm';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 interface LoginFormProps {
   onLoginSuccess: (email: string) => void;
@@ -20,6 +20,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
     handleSubmit,
     isSubmitting,
   } = useLoginForm(onLoginSuccess);
+  const router = useRouter();
 
   return (
     <View className="bg-white rounded-2xl p-4 border border-[#E5EAF3] shadow-sm">
@@ -59,7 +60,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
 
       <Pressable
         onPress={() =>
-          Alert.alert('Password Recovery', 'Password recovery will be available soon.')
+          router.push({ pathname: '/forgot-password', params: { email: email.trim() } })
         }
         disabled={isSubmitting}
         className={`self-end mt-3 mb-6 ${isSubmitting ? 'opacity-50' : ''}`}
