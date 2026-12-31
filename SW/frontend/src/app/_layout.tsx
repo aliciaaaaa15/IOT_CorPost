@@ -1,14 +1,14 @@
 import '../../global.css';
 
-import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { UserProfileProvider } from '@/context/UserProfileContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { BleProvider } from '../context/BleContext';
-import { UserProfileProvider } from '@/context/UserProfileContext';
 
 function RootNavigator() {
   const { isAuthenticated, isLoading, isNewAccount } = useAuth();
@@ -20,7 +20,10 @@ function RootNavigator() {
 
     const currentRoute = segments[0];
     const isPublicRoute =
-      currentRoute === undefined || currentRoute === 'index' || currentRoute === 'auth';
+      currentRoute === undefined ||
+      currentRoute === 'index' ||
+      currentRoute === 'auth' ||
+      currentRoute === 'forgot-password';
 
     if (!isAuthenticated && !isPublicRoute) {
       router.replace('/auth');
