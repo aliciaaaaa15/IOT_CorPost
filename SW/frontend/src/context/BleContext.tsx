@@ -19,6 +19,7 @@ import {
   CorPostDeviceInfo,
   PostureReading,
 } from "@/types/ble";
+import { getItemAsync, setItemAsync } from "expo-secure-store";
 
 const MAX_BATCH_READINGS = 20;
 const FLUSH_THRESHOLD = 5;
@@ -26,6 +27,7 @@ const FLUSH_INTERVAL_MS = 10_000;
 const MAX_PENDING_READINGS = 1000; // oldest readings are dropped beyond this
 // Invalid data or no linked device: sending the same batch again cannot succeed
 const PERMANENT_ERROR_STATUSES = [400, 409, 422];
+const HW_PREFS_KEY = "corpost_hw_prefs";
 
 // Removes the oldest readings so the queue cannot grow without limit
 function trimQueue(queue: HWCompletePayload[]) {
@@ -37,6 +39,9 @@ interface BleContextValue {
   deviceInfo: CorPostDeviceInfo | null;
   latestReading: PostureReading | null;
   error: string | null;
+  intervalSeconds: number;
+  toleranceDegrees: number; 
+  vibrationEnabled: boolean;  
   checkExistingConnection: (autoScanFallback?: boolean) => Promise<boolean>;
   connectDevice: () => Promise<boolean>;
   disconnectDevice: () => Promise<void>;
@@ -45,6 +50,7 @@ interface BleContextValue {
   setIntervalSeconds: (seconds: number) => Promise<void>;
   setToleranceDegrees: (degrees: number) => Promise<void>;
   setVibrationEnabled: (enabled: boolean) => Promise<void>;
+
 }
 
 const BleContext = createContext<BleContextValue | null>(null);
@@ -61,6 +67,24 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
   const pendingReadingsRef = useRef<HWCompletePayload[]>([]);
   const flushPromiseRef = useRef<Promise<void> | null>(null);
   const isCheckingRef = useRef(false);
+
+  const [intervalSeconds, setIntervalState] = useState(180);
+  const [toleranceDegrees, setToleranceState] = useState(10);
+  const [vibrationEnabled, setVibrationState] = useState(true);
+
+
+  useEffect(() => {
+  getItemAsync(HW_PREFS_KEY)
+    .then((raw) => {
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.intervalSeconds === "number") setIntervalState(parsed.intervalSeconds);
+      if (typeof parsed.toleranceDegrees === "number") setToleranceState(parsed.toleranceDegrees);
+      if (typeof parsed.vibrationEnabled === "boolean") setVibrationState(parsed.vibrationEnabled);
+    })
+    .catch(() => {});
+}, []);
+
 
   const uploadBatch = useCallback(async () => {
     const batch = pendingReadingsRef.current.splice(0, MAX_BATCH_READINGS);
@@ -247,17 +271,45 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
   }, [flushReadings]);
 
   const recalibrate = useCallback(() => corpostBleService.recalibrate(), []);
+  
+  const persistHwPrefs = useCallback(
+    async (patch: Partial<{ intervalSeconds: number; toleranceDegrees: number; vibrationEnabled: boolean }>) => {
+      const next = {
+        intervalSeconds,
+        toleranceDegrees,
+        vibrationEnabled,
+        ...patch,
+      };
+      await setItemAsync(HW_PREFS_KEY, JSON.stringify(next)).catch(() => {});
+    },
+    [intervalSeconds, toleranceDegrees, vibrationEnabled],
+  );
+
   const setIntervalSeconds = useCallback(
-    (s: number) => corpostBleService.setInterval(s),
-    [],
+    async (s: number) => {
+      await corpostBleService.setInterval(s);
+      setIntervalState(s);
+      await persistHwPrefs({ intervalSeconds: s });
+    },
+    [persistHwPrefs],
   );
+
   const setToleranceDegrees = useCallback(
-    (d: number) => corpostBleService.setTolerance(d),
-    [],
+    async (d: number) => {
+      await corpostBleService.setTolerance(d);
+      setToleranceState(d);
+      await persistHwPrefs({ toleranceDegrees: d });
+    },
+    [persistHwPrefs],
   );
+
   const setVibrationEnabled = useCallback(
-    (on: boolean) => corpostBleService.setVibration(on),
-    [],
+    async (on: boolean) => {
+      await corpostBleService.setVibration(on);
+      setVibrationState(on);
+      await persistHwPrefs({ vibrationEnabled: on });
+    },
+    [persistHwPrefs],
   );
 
   return (
@@ -267,6 +319,9 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
         deviceInfo,
         latestReading,
         error,
+        intervalSeconds,
+        toleranceDegrees,
+        vibrationEnabled,
         checkExistingConnection,
         connectDevice,
         disconnectDevice,

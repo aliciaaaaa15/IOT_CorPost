@@ -25,6 +25,17 @@ export interface BatchResponse {
   rejected: { timestamp: number; code: string }[];
 }
 
+export interface SimplifiedReading {
+  timestamp: string;
+  angle_deg: number;
+  status: number;
+}
+
+export interface ReadingsLoadResponse {
+  readings: SimplifiedReading[];
+  next_cursor: string | null;
+}
+
 export function toBatchPayload(reading: PostureReading): HWCompletePayload {
   return {
     timestamp: Math.round(reading.ts),
@@ -42,4 +53,22 @@ export function toBatchPayload(reading: PostureReading): HWCompletePayload {
 export const readingsService = {
   storeBatch: (readings: HWCompletePayload[]) =>
     api.post<BatchResponse>('/readings/batch', { readings }),
+
+  loadReadings: (from: Date, to: Date) =>
+    api.get<ReadingsLoadResponse>(
+      `/readings?date_from=${encodeURIComponent(from.toISOString())}&date_to=${encodeURIComponent(to.toISOString())}`
+    ),
 };
+
+export async function loadAllReadings(from: Date, to: Date): Promise<SimplifiedReading[]> {
+  const all: SimplifiedReading[] = [];
+  let cursor: Date | null = from;
+
+  while (cursor) {
+    const res = await readingsService.loadReadings(cursor, to);
+    all.push(...res.readings);
+    cursor = res.next_cursor ? new Date(res.next_cursor) : null;
+  }
+
+  return all;
+}

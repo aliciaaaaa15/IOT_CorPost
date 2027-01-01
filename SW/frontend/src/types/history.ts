@@ -8,3 +8,10 @@ export interface HourlyBarData {
   walkingPct: number;  // 0-100 (grey, not measured)
   isHighlight?: boolean;
 }
+
+export interface TimelineEvent {
+  timestamp: number;   
+  type: 'slouch' | 'good' | 'walking';
+  durationSec: number; 
+  details?: string;   
+}

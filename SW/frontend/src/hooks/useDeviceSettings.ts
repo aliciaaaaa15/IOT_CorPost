@@ -9,6 +9,8 @@ export function useDeviceSettings() {
     status,
     deviceInfo,
     latestReading,
+    intervalSeconds,
+    toleranceDegrees,
     setIntervalSeconds,
     setToleranceDegrees,
     recalibrate,
@@ -17,14 +19,11 @@ export function useDeviceSettings() {
   } = useBle();
   const { user, unlinkDevice } = useUserProfile();
 
-  const [intervalSec, setIntervalSec] = useState<number>(180);
-  const [toleranceDeg, setToleranceDeg] = useState<number>(10);
   const [isUpdatingBle, setIsUpdatingBle] = useState<boolean>(false);
 
   const isConnected = status === 'connected';
 
   const handleSelectInterval = async (seconds: number) => {
-    setIntervalSec(seconds);
     if (!isConnected) return;
 
     setIsUpdatingBle(true);
@@ -38,7 +37,6 @@ export function useDeviceSettings() {
   };
 
   const handleSelectTolerance = async (degrees: number) => {
-    setToleranceDeg(degrees);
     if (!isConnected) return;
 
     setIsUpdatingBle(true);
@@ -97,8 +95,8 @@ export function useDeviceSettings() {
     linkedDeviceId: user?.device_id ?? null,
     deviceInfo,
     latestReading,
-    intervalSec,
-    toleranceDeg,
+    intervalSec: intervalSeconds,
+    toleranceDeg: toleranceDegrees,
     isUpdatingBle,
     handleSelectInterval,
     handleSelectTolerance,

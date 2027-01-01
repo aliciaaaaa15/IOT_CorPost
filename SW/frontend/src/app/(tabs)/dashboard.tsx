@@ -7,8 +7,8 @@ export default function DashboardRoute() {
   const router = useRouter();
   return (
     <HomeScreen
-      onOpenNotifications={() => router.push('/notifications')}
       onPairDevice={() => router.push('/setup-ble')}
+      onOpenAiCoach={() => router.push('/ai-coach')}
     />
   );
 }

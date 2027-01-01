@@ -68,7 +68,8 @@ export function AccountSettingsScreen({ onBack, onChangePlan }: AccountSettingsS
             secureTextEntry
             value={currentPassword}
             onChangeText={setCurrentPassword}
-            placeholder="••••••••"
+            placeholder="Current password"
+            placeholderTextColor="#94A3B8"
             className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3.5 py-2.5 text-sm text-[#101D35] mb-3"
           />
 
@@ -78,6 +79,7 @@ export function AccountSettingsScreen({ onBack, onChangePlan }: AccountSettingsS
             value={newPassword}
             onChangeText={setNewPassword}
             placeholder="Minimum 8 characters"
+            placeholderTextColor="#94A3B8"
             className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl px-3.5 py-2.5 text-sm text-[#101D35]"
           />
         </View>

@@ -1,10 +1,10 @@
 // src/screens/WeeklyReportScreen.tsx
-import React from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { MOCK_WEEKLY_REPORT } from '@/services/ai/aiReportService';
-import { SlouchBreakdownCard } from '@/components/ai-coach/SlouchBreakdownCard';
+import { recommendationsApiService } from '@/services/ai/aiReportService';
+import { WeeklyReportApiResponse } from '@/types/aiCoach';
 import { RecommendationsCard } from '@/components/ai-coach/RecommendationsCard';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton';
@@ -14,16 +14,47 @@ interface WeeklyReportScreenProps {
 }
 
 export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
-  const report = MOCK_WEEKLY_REPORT;
+  const [data, setData] = useState<WeeklyReportApiResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchReport = useCallback(async () => {
+    try {
+      const res = await recommendationsApiService.getWeeklyReport();
+      setData(res);
+      setError(null);
+      return res.status;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load weekly report.');
+      return 'failed';
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let active = true;
+
+    const poll = async () => {
+      const status = await fetchReport();
+      if (active && status === 'pending') {
+        timer = setTimeout(poll, 3000);
+      }
+    };
+
+    poll();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [fetchReport]);
+
+  const report = data?.report ?? null;
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
       <AppHeader title="Weekly Report" onBack={onBack}>
-        <HeaderIconButton
-          icon="share-social-outline"
-          label="Share report"
-          onPress={() => Alert.alert('Share', 'Exporting summary coming soon.')}
-        />
       </AppHeader>
 
       <ScrollView
@@ -31,37 +62,80 @@ export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        {/* Date and AI badges */}
-        <View className="flex-row items-center justify-between mb-4">
-          <View className="flex-row items-center bg-white border border-[#E2E8F0] px-3 py-1.5 rounded-full">
-            <Ionicons name="calendar-outline" size={13} color="#173B82" />
-            <Text className="text-xs font-semibold text-[#101D35] ml-1.5">{report.dateRange}</Text>
-          </View>
-          <View className="bg-[#EEF3FF] px-3 py-1.5 rounded-full">
-            <Text className="text-xs font-bold text-[#2563EB]">• AI Generated Report</Text>
-          </View>
-        </View>
-
-        {/* Executive Summary */}
-        <View className="bg-white rounded-2xl p-4 mb-5 border border-[#E2E8F0] shadow-sm">
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-xs font-bold text-[#2563EB]">
-              Personalized Clinical AI Summary
+        {isLoading || data?.status === 'pending' ? (
+          <View className="bg-white rounded-2xl p-8 border border-[#E2E8F0] items-center mt-6">
+            <ActivityIndicator size="large" color="#173B82" />
+            <Text className="text-sm font-bold text-[#101D35] mt-4">
+              Generating your AI Weekly Report...
             </Text>
-            <Text className="text-[10px] font-medium text-[#64748B]">{report.modelVersion}</Text>
-          </View>
-          <Text className="text-xs text-[#334155] leading-5 mb-3">{report.summaryText}</Text>
-          <View className="flex-row items-center pt-2 border-t border-[#F1F5F9]">
-            <Ionicons name="analytics-outline" size={14} color="#64748B" />
-            <Text className="text-[11px] text-[#64748B] ml-1.5">
-              Detected pattern: {report.detectedPattern}
+            <Text className="text-xs text-[#64748B] text-center mt-1">
+              This usually takes a few seconds. It will appear automatically when ready.
             </Text>
           </View>
-        </View>
+        ) : error || data?.status === 'failed' || !report ? (
+          <View className="bg-white rounded-2xl p-6 border border-[#FECACA] mt-6">
+            <Text className="text-sm font-bold text-[#B91C1C]">Report unavailable</Text>
+            <Text className="text-xs text-[#475569] mt-1">
+              {error ?? 'We could not generate your weekly report this time.'}
+            </Text>
+          </View>
+        ) : (
+          <>
+            <View className="flex-row items-center justify-end mb-4">
+              <View className="bg-[#EEF3FF] px-3 py-1.5 rounded-full">
+                <Text className="text-xs font-bold text-[#2563EB]">• AI Generated Report</Text>
+              </View>
+            </View>
 
+            {/* Summary */}
+            <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
+              <Text className="text-xs font-bold text-[#2563EB] mb-2">
+                Personalized AI Summary
+              </Text>
+              <Text className="text-xs text-[#334155] leading-5">{report.summary}</Text>
+            </View>
 
-        <RecommendationsCard items={report.recommendations} />
+            {/* Highlights */}
+            {report.highlights?.length > 0 && (
+              <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
+                <Text className="text-xs font-bold text-emerald-700 mb-2">Highlights</Text>
+                {report.highlights.map((item, idx) => (
+                  <View key={idx} className="mb-2">
+                    <Text className="text-xs font-bold text-[#101D35]">{item.title}</Text>
+                    <Text className="text-xs text-[#475569]">{item.detail}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
 
+            {/* Patterns */}
+            {report.patterns?.length > 0 && (
+              <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
+                <View className="flex-row items-center mb-2">
+                  <Ionicons name="analytics-outline" size={14} color="#64748B" />
+                  <Text className="text-xs font-bold text-[#173B82] ml-1.5">
+                    Detected Patterns
+                  </Text>
+                </View>
+                {report.patterns.map((item, idx) => (
+                  <View key={idx} className="mb-2">
+                    <Text className="text-xs font-bold text-[#101D35]">{item.title}</Text>
+                    <Text className="text-xs text-[#475569]">{item.detail}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {/* Recommendations */}
+            <RecommendationsCard
+              items={report.recommendations.map((r, idx) => ({
+                id: idx + 1,
+                text: `${r.title}: ${r.detail}`,
+                tag: r.category,
+              }))}
+            />
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

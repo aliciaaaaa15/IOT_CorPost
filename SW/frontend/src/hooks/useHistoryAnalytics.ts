@@ -1,8 +1,10 @@
+// src/hooks/useHistoryAnalytics.ts
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { percent } from '@/hooks/useStats';
 import { statsService, StatsGroupBy, StatsPoint } from '@/services/api/statsService';
-import { HistoryPeriod, HourlyBarData } from '@/types/history';
+import { readingsService, SimplifiedReading, loadAllReadings } from '@/services/api/readingService';
+import { HistoryPeriod, HourlyBarData, TimelineEvent } from '@/types/history';
 
 const PERIOD_META: Record<HistoryPeriod, { groupBy: StatsGroupBy; chartTitle: string }> = {
   day: { groupBy: 'hour', chartTitle: 'Hourly Posture Breakdown' },
@@ -24,10 +26,10 @@ function endOfDay(d: Date): Date {
   return out;
 }
 
-// Weeks start on Monday
+// Lunes como inicio de semana
 function startOfWeek(d: Date): Date {
   const out = startOfDay(d);
-  const day = out.getDay(); // 0 = Sun, 1 = Mon
+  const day = out.getDay(); // 0 = dom, 1 = lun
   const diff = day === 0 ? -6 : 1 - day;
   out.setDate(out.getDate() + diff);
   return out;
@@ -64,22 +66,6 @@ function getRangeFor(period: HistoryPeriod, anchor: Date): { from: Date; to: Dat
   return { from, to: to > now ? now : to };
 }
 
-function barLabel(start: string, groupBy: StatsGroupBy): string {
-  const date = new Date(start);
-  if (groupBy === 'hour') return String(date.getHours()).padStart(2, '0');
-  if (groupBy === 'day') return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
-  return `${date.getDate()}/${date.getMonth() + 1}`;
-}
-
-function toBar(point: StatsPoint, groupBy: StatsGroupBy): HourlyBarData {
-  return {
-    label: barLabel(point.start, groupBy),
-    goodPct: percent(point.good_readings, point.total_readings) ?? 0,
-    slouchPct: percent(point.bad_readings, point.total_readings) ?? 0,
-    walkingPct: percent(point.invalid_readings, point.total_readings) ?? 0,
-  };
-}
-
 function formatDateLabel(period: HistoryPeriod, anchor: Date): string {
   const today = startOfDay(new Date());
   if (period === 'day') {
@@ -94,107 +80,12 @@ function formatDateLabel(period: HistoryPeriod, anchor: Date): string {
   return `${MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}`;
 }
 
-export function useHistoryAnalytics() {
-  const [period, setPeriod] = useState<HistoryPeriod>('day');
-  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
-  const [minDate, setMinDate] = useState<Date>(() => startOfDay(new Date()));
-
-  const [series, setSeries] = useState<StatsPoint[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const { groupBy, chartTitle } = PERIOD_META[period];
-
-  // Find the date of the first stored reading (limits the "<" button)
-  useEffect(() => {
-    let active = true;
-    const earliest = new Date('2025-01-01T00:00:00Z');
-    statsService
-      .getStats(earliest, new Date(), 'month')
-      .then((res) => {
-        if (!active || res.series.length === 0) return;
-        const firstMonth = new Date(res.series[0].start);
-        setMinDate(startOfMonth(firstMonth));
-      })
-      .catch(() => {
-        // With no data or on failure, today stays as the minimum
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const { from, to } = useMemo(
-    () => getRangeFor(period, selectedDate),
-    [period, selectedDate]
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setSeries([]);
-      setError(null);
-      setIsLoading(true);
-
-      statsService
-        .getStats(from, to, groupBy)
-        .then((response) => active && setSeries(response.series))
-        .catch((e) =>
-          active && setError(e instanceof Error ? e.message : 'Could not load stats.')
-        )
-        .finally(() => active && setIsLoading(false));
-
-      return () => {
-        active = false;
-      };
-    }, [from, to, groupBy])
-  );
-
-  const today = new Date();
-
-  const canGoNext = useMemo(() => {
-    if (period === 'day') return startOfDay(selectedDate) < startOfDay(today);
-    if (period === 'week') return startOfWeek(selectedDate) < startOfWeek(today);
-    return startOfMonth(selectedDate) < startOfMonth(today);
-  }, [period, selectedDate]);
-
-  const canGoPrev = useMemo(() => {
-    if (period === 'day') return startOfDay(selectedDate) > startOfDay(minDate);
-    if (period === 'week') return startOfWeek(selectedDate) > startOfWeek(minDate);
-    return startOfMonth(selectedDate) > startOfMonth(minDate);
-  }, [period, selectedDate, minDate]);
-
-  const shiftPeriod = (direction: -1 | 1) => {
-    setSelectedDate((prev) => {
-      const next = new Date(prev);
-      if (period === 'day') next.setDate(next.getDate() + direction);
-      else if (period === 'week') next.setDate(next.getDate() + 7 * direction);
-      else {
-        // Go to day 1 first: setMonth on the 29th-31st can overflow into another month
-        next.setDate(1);
-        next.setMonth(next.getMonth() + direction);
-      }
-
-      if (next > new Date()) return new Date();
-      if (next < minDate) return minDate;
-      return next;
-    });
-  };
-
-  const handleSelectPeriod = (nextPeriod: HistoryPeriod) => {
-    setPeriod(nextPeriod);
-    setSelectedDate(new Date()); // changing the view goes back to the current day/week/month
-  };
-
-  const totalReadings = series.reduce((sum, p) => sum + p.total_readings, 0);
-
-  function buildFullBars(
+function buildFullBars(
   period: HistoryPeriod,
   anchor: Date,
   series: StatsPoint[],
   groupBy: StatsGroupBy
 ): HourlyBarData[] {
-  // Index the backend points by local date key
   const byKey = new Map<string, StatsPoint>();
   for (const p of series) {
     const d = new Date(p.start);
@@ -231,16 +122,19 @@ export function useHistoryAnalytics() {
       });
     }
   } else {
-    // month: every week that overlaps the selected month
     const first = startOfMonth(anchor);
     const last = endOfMonth(anchor);
-    let cursor = startOfWeek(first);
+    const cursor = startOfWeek(first);
     while (cursor <= last) {
       const end = new Date(cursor);
       end.setDate(cursor.getDate() + 6);
       buckets.push({
         key: `${cursor.getFullYear()}-${cursor.getMonth()}-${cursor.getDate()}`,
-        label: `${String(cursor.getDate()).padStart(2, '0')}/${String(cursor.getMonth() + 1).padStart(2, '0')} \n ${String(end.getDate()).padStart(2, '0')}/${String(end.getMonth() + 1).padStart(2, '0')}`,
+        label: `${String(cursor.getDate()).padStart(2, '0')}/${String(
+          cursor.getMonth() + 1
+        ).padStart(2, '0')}\n${String(end.getDate()).padStart(2, '0')}/${String(
+          end.getMonth() + 1
+        ).padStart(2, '0')}`,
       });
       cursor.setDate(cursor.getDate() + 7);
     }
@@ -260,6 +154,131 @@ export function useHistoryAnalytics() {
   });
 }
 
+function readingsToTimeline(readings: SimplifiedReading[]): TimelineEvent[] {
+  return readings
+    .filter((r) => r.status === 1 || r.status === 2)
+    .slice(-20)
+    .reverse()
+    .map((r) => {
+      const ts = new Date(r.timestamp).getTime();
+      if (r.status === 1) {
+        return {
+          timestamp: ts,
+          type: 'slouch',
+          durationSec: 0,
+          details: `Slouch detected (${Math.abs(r.angle_deg).toFixed(0)}° deviation)`,
+        };
+      }
+      return {
+        timestamp: ts,
+        type: 'walking',
+        durationSec: 0,
+        details: 'Movement break (Walking) — Tracking auto-paused',
+      };
+    });
+}
+
+export function useHistoryAnalytics() {
+  const [period, setPeriod] = useState<HistoryPeriod>('day');
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
+  const [minDate, setMinDate] = useState<Date>(() => startOfDay(new Date()));
+
+  const [series, setSeries] = useState<StatsPoint[]>([]);
+  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const { groupBy, chartTitle } = PERIOD_META[period];
+
+  // Buscar la fecha de la primera lectura registrada (para limitar el botón "<")
+  useEffect(() => {
+    let active = true;
+    const earliest = new Date('2025-01-01T00:00:00Z');
+    statsService
+      .getStats(earliest, new Date(), 'month')
+      .then((res) => {
+        if (!active || res.series.length === 0) return;
+        const firstMonth = new Date(res.series[0].start);
+        setMinDate(startOfMonth(firstMonth));
+      })
+      .catch(() => {
+        // Si no hay datos o falla, mantenemos hoy como mínimo
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fetchHistory = useCallback(
+    (isActive: () => boolean) => {
+      const { from, to } = getRangeFor(period, selectedDate);
+      setError(null);
+      setIsLoading(true);
+
+      statsService
+        .getStats(from, to, groupBy)
+        .then((response) => isActive() && setSeries(response.series))
+        .catch((e) =>
+          isActive() && setError(e instanceof Error ? e.message : 'Could not load stats.')
+        )
+        .finally(() => isActive() && setIsLoading(false));
+
+      if (period === 'day') {
+        loadAllReadings(from, to)
+          .then((all) => isActive() && setTimeline(readingsToTimeline(all)))
+          .catch(() => isActive() && setTimeline([]));
+      } else {
+        setTimeline([]);
+      }
+    },
+    [period, selectedDate, groupBy]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      fetchHistory(() => active);
+
+      return () => {
+        active = false;
+      };
+    }, [fetchHistory])
+  );
+
+  const today = new Date();
+
+  const canGoNext = useMemo(() => {
+    if (period === 'day') return startOfDay(selectedDate) < startOfDay(today);
+    if (period === 'week') return startOfWeek(selectedDate) < startOfWeek(today);
+    return startOfMonth(selectedDate) < startOfMonth(today);
+  }, [period, selectedDate]);
+
+  const canGoPrev = useMemo(() => {
+    if (period === 'day') return startOfDay(selectedDate) > startOfDay(minDate);
+    if (period === 'week') return startOfWeek(selectedDate) > startOfWeek(minDate);
+    return startOfMonth(selectedDate) > startOfMonth(minDate);
+  }, [period, selectedDate, minDate]);
+
+  const shiftPeriod = (direction: -1 | 1) => {
+    setSelectedDate((prev) => {
+      const next = new Date(prev);
+      if (period === 'day') next.setDate(next.getDate() + direction);
+      else if (period === 'week') next.setDate(next.getDate() + 7 * direction);
+      else next.setMonth(next.getMonth() + direction);
+
+      if (next > new Date()) return new Date();
+      if (next < minDate) return minDate;
+      return next;
+    });
+  };
+
+  const handleSelectPeriod = (nextPeriod: HistoryPeriod) => {
+    setPeriod(nextPeriod);
+    setSelectedDate(new Date());
+  };
+
+  const totalReadings = series.reduce((sum, p) => sum + p.total_readings, 0);
+
   return {
     period,
     setPeriod: handleSelectPeriod,
@@ -273,5 +292,6 @@ export function useHistoryAnalytics() {
     bars: buildFullBars(period, selectedDate, series, groupBy),
     isLoading,
     error,
+    timeline,
   };
 }

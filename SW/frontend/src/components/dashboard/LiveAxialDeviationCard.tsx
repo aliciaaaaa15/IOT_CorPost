@@ -8,6 +8,7 @@ interface LiveAxialDeviationCardProps {
   badgeText: string;
   statusMessage: string;
   isOptimal: boolean;
+  toleranceDeg?: number;
 }
 
 export function LiveAxialDeviationCard({
@@ -15,7 +16,10 @@ export function LiveAxialDeviationCard({
   badgeText,
   statusMessage,
   isOptimal,
+  toleranceDeg = 10,
 }: LiveAxialDeviationCardProps) {
+  const maxRangeDeg = toleranceDeg * 2;
+
   return (
     <View className="bg-white rounded-2xl p-5 mt-4 border border-[#E2E8F0] shadow-sm">
       <View className="flex-row items-center justify-between mb-4">
@@ -36,9 +40,9 @@ export function LiveAxialDeviationCard({
 
       {/* Range labels */}
       <View className="flex-row justify-between mb-1.5">
-        <Text className="text-[10px] text-[#64748B]">-20° Post</Text>
+        <Text className="text-[10px] text-[#64748B]">-{maxRangeDeg}° Post</Text>
         <Text className="text-[10px] font-bold text-[#101D35]">0.0° Neutral</Text>
-        <Text className="text-[10px] text-[#64748B]">+20° Ant</Text>
+        <Text className="text-[10px] text-[#64748B]">+{maxRangeDeg}° Ant</Text>
       </View>
 
       {/* Zone bar */}
@@ -47,7 +51,7 @@ export function LiveAxialDeviationCard({
           <Text className="text-[10px] font-semibold text-rose-700">Alert</Text>
         </View>
         <View className="flex-[2] bg-emerald-100/80 items-center justify-center border-x border-white">
-          <Text className="text-[10px] font-semibold text-emerald-800">±10° Safe Zone</Text>
+          <Text className="text-[10px] font-semibold text-emerald-800">±{toleranceDeg}° Safe Zone</Text>
         </View>
         <View className="flex-1 bg-rose-100/80 items-center justify-center">
           <Text className="text-[10px] font-semibold text-rose-700">Alert</Text>
@@ -70,10 +74,6 @@ export function LiveAxialDeviationCard({
         <Text className="text-xs font-semibold text-[#101D35] ml-2">{statusMessage}</Text>
       </View>
 
-      <View className="flex-row justify-between items-center mt-3">
-        <Text className="text-[10px] text-[#64748B]">• BLE Stream 25Hz • Encrypted</Text>
-        <Text className="text-[10px] font-semibold text-[#64748B]">CRC-16 Verified</Text>
-      </View>
     </View>
   );
 }

@@ -193,7 +193,7 @@ async disconnect(): Promise<void> {
     return state === "PoweredOn";
   }
 
-  async getAlreadyConnectedDevice(): Promise<Device | null> {
+async getAlreadyConnectedDevice(): Promise<Device | null> {
     const devices = await this.manager.connectedDevices([
       CORPOST_UUIDS.SERVICE,
     ]);
@@ -203,6 +203,12 @@ async disconnect(): Promise<void> {
     if (savedBleId) {
       const known = await this.manager.devices([savedBleId]);
       if (known.length > 0) return known[0];
+
+      try {
+        return await this.manager.connectToDevice(savedBleId);
+      } catch (err) {
+        console.warn("[BLE] connectToDevice(savedBleId) falló:", err);
+      }
     }
 
     return null;

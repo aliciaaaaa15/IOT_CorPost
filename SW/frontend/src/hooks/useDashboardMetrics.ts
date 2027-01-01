@@ -9,9 +9,11 @@ export function useDashboardMetrics() {
   const isConnected = ble.status === 'connected';
   const angleDeg = ble.latestReading?.angle_deg ?? 0;
 
-  // Position (0% to 100%) on the -20° to +20° bar
-  const clampedAngle = Math.max(-20, Math.min(20, angleDeg));
-  const markerPercent = ((clampedAngle + 20) / 40) * 100;
+  // Tolerancia real del HW (zona segura = ±safeZoneDeg, rango total = ±maxRangeDeg)
+  const safeZoneDeg = ble.toleranceDegrees || 10;
+  const maxRangeDeg = safeZoneDeg * 2;
+  const clampedAngle = Math.max(-maxRangeDeg, Math.min(maxRangeDeg, angleDeg));
+  const markerPercent = ((clampedAngle + maxRangeDeg) / (maxRangeDeg * 2)) * 100;
 
   const alignmentState = useMemo(() => {
     if (!isConnected || !ble.latestReading) {
@@ -78,6 +80,8 @@ export function useDashboardMetrics() {
   return {
     ...ble,
     isConnected,
+    safeZoneDeg,
+    maxRangeDeg,
     markerPercent,
     alignmentState,
     dailySummary,

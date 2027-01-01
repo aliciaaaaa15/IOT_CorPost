@@ -6,9 +6,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useHistoryAnalytics } from '@/hooks/useHistoryAnalytics';
 import { PeriodSelector } from '@/components/history/PeriodSelector';
 import { HourlyBreakdownCard } from '@/components/history/HourlyBreakdownCard';
-import { InsightsSummaryRow } from '@/components/history/InsightsSummaryRow';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
+import { ActivityTimelineCard } from '@/components/history/ActivityTimelineCard';
 
 export function HistoryScreen() {
   const analytics = useHistoryAnalytics();
@@ -77,6 +77,10 @@ export function HistoryScreen() {
               : analytics.error ?? (analytics.totalReadings ? null : 'No readings in this period.')
           }
         />
+
+        {analytics.period === 'day' && !analytics.isLoading && (
+          <ActivityTimelineCard events={analytics.timeline} />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
