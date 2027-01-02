@@ -1,9 +1,10 @@
 // src/hooks/useAiCoach.ts
-import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { recommendationsApiService } from '@/services/ai/aiReportService';
 import { useUserProfile } from '@/context/UserProfileContext';
+import { ApiError } from '@/services/api/apiClient';
 import {
   DailyRecommendation,
   QuestionnaireAnswerItem,
@@ -31,11 +32,13 @@ export function useAiCoach(onReportGenerated: () => void) {
   const [dailyRecs, setDailyRecs] = useState<DailyRecommendation[]>([]);
   const [isLoadingDaily, setIsLoadingDaily] = useState(true);
   const [dailyError, setDailyError] = useState<string | null>(null);
+  const [dailyUpdatedAt, setDailyUpdatedAt] = useState<Date | null>(null);
 
   const [weeklyReportStatus, setWeeklyReportStatus] = useState<WeeklyReportStatus | 'none'>('none');
   const [questions, setQuestions] = useState<QuestionnaireQuestion[]>([]);
   const [isLoadingQuestionnaire, setIsLoadingQuestionnaire] = useState(isPremium);
   const [questionnaireError, setQuestionnaireError] = useState<string | null>(null);
+  const [notEnoughData, setNotEnoughData] = useState(false);
 
   const [choiceAnswers, setChoiceAnswers] = useState<Record<string, string>>({});
   const [reflection, setReflection] = useState('');
@@ -47,6 +50,7 @@ export function useAiCoach(onReportGenerated: () => void) {
     try {
       const res = await recommendationsApiService.getDaily();
       setDailyRecs(res.recommendations ?? []);
+      setDailyUpdatedAt(new Date());
     } catch (e) {
       setDailyError(e instanceof Error ? e.message : 'Could not load daily suggestions.');
     } finally {
@@ -65,6 +69,7 @@ export function useAiCoach(onReportGenerated: () => void) {
 
     setIsLoadingQuestionnaire(true);
     setQuestionnaireError(null);
+    setNotEnoughData(false);
 
     try {
       // 1. Comprobamos primero si ya existe un reporte esta semana
@@ -87,6 +92,7 @@ export function useAiCoach(onReportGenerated: () => void) {
       setQuestions(res.questions ?? []);
     } catch (e) {
       setQuestions([]);
+      setNotEnoughData(e instanceof ApiError && e.code === 'WEEKLY_NOT_ENOUGH_DATA');
       setQuestionnaireError(
         e instanceof Error ? e.message : 'Weekly questionnaire is not available right now.'
       );
@@ -95,9 +101,16 @@ export function useAiCoach(onReportGenerated: () => void) {
     }
   }, [isPremium]);
 
-  useEffect(() => {
-    loadDaily();
-  }, [loadDaily]);
+  // Recalculated every time the tab is shown, and when the app comes back to the foreground on it
+  useFocusEffect(
+    useCallback(() => {
+      loadDaily();
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') loadDaily();
+      });
+      return () => subscription.remove();
+    }, [loadDaily])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -182,6 +195,9 @@ export function useAiCoach(onReportGenerated: () => void) {
     questions,
     isLoadingQuestionnaire,
     questionnaireError,
+    notEnoughData,
+    reloadDaily: loadDaily,
+    dailyUpdatedAt,
     choiceAnswers,
     selectChoice,
     canGenerate,

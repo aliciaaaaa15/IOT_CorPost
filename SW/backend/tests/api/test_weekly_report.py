@@ -75,13 +75,18 @@ class TestPreconditions:
         assert r.status_code == 403
         assert error_code(r) == "USER_NOT_PREMIUM"
 
-    @pytest.mark.parametrize("method,path", [("get", QUESTIONNAIRE), ("post", WEEKLY)])
-    def test_require_consent(self, client, db, premium, headers, method, path):
+    def test_generate_requires_consent(self, client, db, premium, headers):
         premium.consent = False
         db.commit()
-        r = getattr(client, method)(path, headers=headers, **({"json": answers()} if method == "post" else {}))
+        r = client.post(WEEKLY, headers=headers, json=answers())
         assert r.status_code == 403
         assert error_code(r) == "NO_DATA_USAGE_CONSENT"
+
+    def test_questionnaire_does_not_require_consent(self, client, db, premium, headers):
+        premium.consent = False
+        db.commit()
+        seed_week(db, premium, monday())
+        assert client.get(QUESTIONNAIRE, headers=headers).status_code == 200
 
     def test_questionnaire_without_device(self, client, db):
         user = make_user(db, device_id=None)

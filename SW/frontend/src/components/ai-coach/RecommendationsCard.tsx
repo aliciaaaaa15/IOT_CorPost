@@ -14,7 +14,7 @@ export function RecommendationsCard({
       <View className="flex-row items-center mb-1.5">
         <Ionicons name="list-outline" size={18} color="#2563EB" />
         <Text className="text-sm font-extrabold text-[#101D35] ml-2">
-          Ergonomic Recommendations for{'\n'}Next Week
+          Recommendations for Next Week
         </Text>
       </View>
       <Text className="text-[11px] text-[#64748B] mb-4">
