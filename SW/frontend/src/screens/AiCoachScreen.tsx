@@ -14,6 +14,14 @@ import { useAiCoach } from '@/hooks/useAiCoach';
 import { useUserProfile } from '@/context/UserProfileContext';
 import { WeeklyCheckInCard } from '@/components/ai-coach/WeeklyCheckInCard';
 import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
+
+// What the weekly report includes, listed on the premium lock
+const REPORT_SECTIONS = [
+  { label: 'Summary', icon: 'document-text-outline' },
+  { label: 'Highlights', icon: 'star-outline' },
+  { label: 'Next steps', icon: 'list-outline' },
+] as const;
 
 interface AiCoachScreenProps {
   onOpenReport: () => void;
@@ -31,6 +39,9 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
     questions,
     isLoadingQuestionnaire,
     questionnaireError,
+    notEnoughData,
+    reloadDaily,
+    dailyUpdatedAt,
     choiceAnswers,
     selectChoice,
     reflection,
@@ -43,14 +54,16 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={['top']}>
-      <AppHeader />
+      <AppHeader>
+        <DeviceStatusPills />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-5"
         contentContainerClassName="pb-10"
         showsVerticalScrollIndicator={false}
       >
-        <Text className="text-2xl font-extrabold text-[#101D35]">Insights</Text>
+        <Text className="text-2xl font-extrabold text-[#101D35]">Coach</Text>
         <Text className="text-xs text-[#64748B] mt-1 mb-5">
           Data-driven ergonomic guidance and personalized weekly coaching.
         </Text>
@@ -60,15 +73,24 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
           <View className="flex-row items-center">
             <Ionicons name="bulb-outline" size={18} color="#2563EB" />
             <Text className="text-base font-extrabold text-[#101D35] ml-2">
-              Daily Smart{'\n'}Suggestions
+              Daily Smart Suggestions
             </Text>
           </View>
-          <View className="bg-[#EEF3FF] px-3 py-1 rounded-full">
-            <Text className="text-[10px] font-bold text-[#2563EB]">Real-Time Heuristics</Text>
-          </View>
+          <Pressable
+            onPress={reloadDaily}
+            disabled={isLoadingDaily}
+            className={`flex-row items-center bg-[#EEF3FF] px-3 py-1.5 rounded-full active:opacity-80 ${
+              isLoadingDaily ? 'opacity-50' : ''
+            }`}
+          >
+            <Ionicons name="refresh-outline" size={12} color="#2563EB" />
+            <Text className="text-[10px] font-bold text-[#2563EB] ml-1">
+              {isLoadingDaily ? 'Updating...' : 'Refresh'}
+            </Text>
+          </Pressable>
         </View>
 
-        {isLoadingDaily ? (
+        {isLoadingDaily && dailyRecs.length === 0 ? (
           <View className="bg-white rounded-2xl p-6 mb-4 border border-[#E2E8F0] items-center">
             <ActivityIndicator color="#173B82" />
             <Text className="text-xs text-[#64748B] mt-2">Loading daily suggestions...</Text>
@@ -102,12 +124,18 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
           ))
         )}
 
+        {dailyUpdatedAt && (
+          <Text className="text-[10px] text-[#64748B] text-right -mt-1">
+            Updated at {dailyUpdatedAt.toLocaleTimeString()}
+          </Text>
+        )}
+
         {/* Weekly AI Check-in Header */}
-        <View className="flex-row items-center justify-between mb-3 mt-2">
+        <View className="flex-row items-center justify-between mb-3 mt-6">
           <View className="flex-row items-center">
-            <Ionicons name="sparkles-outline" size={18} color="#173B82" />
+            <Ionicons name="sparkles-outline" size={18} color="#2563EB" />
             <Text className="text-base font-extrabold text-[#101D35] ml-2">
-              Weekly AI{'\n'}Check-in
+              Weekly AI Check-in
             </Text>
           </View>
           <View className="bg-[#173B82] px-3 py-1 rounded-full">
@@ -116,17 +144,30 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
         </View>
 
         {!isPremium ? (
-          <View className="bg-white rounded-2xl p-5 border border-[#E2E8F0] items-center shadow-sm">
-            <View className="w-12 h-12 rounded-full bg-[#EEF3FF] items-center justify-center mb-3">
-              <Ionicons name="lock-closed-outline" size={22} color="#173B82" />
+          // own key: NativeWind crashes if a shadow is added to an already mounted view
+          <View key="premium-locked" className="bg-white rounded-2xl p-4 border border-[#E2E8F0] shadow-sm">
+            <View className="flex-row items-center">
+              <View className="w-10 h-10 rounded-full bg-[#EEF3FF] items-center justify-center mr-3">
+                <Ionicons name="lock-closed-outline" size={20} color="#173B82" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-extrabold text-[#101D35]">Premium Feature</Text>
+                <Text className="text-xs text-[#64748B] leading-5">
+                  Upgrade to get your personalized AI posture report every week.
+                </Text>
+              </View>
             </View>
-            <Text className="text-sm font-extrabold text-[#101D35] text-center mb-1">
-              Premium Feature
-            </Text>
-            <Text className="text-xs text-[#64748B] text-center leading-5">
-              Upgrade to a Premium account to answer the weekly check-in and generate your
-              personalized AI posture report.
-            </Text>
+            <View className="flex-row gap-2 mt-3">
+              {REPORT_SECTIONS.map((section) => (
+                <View
+                  key={section.label}
+                  className="flex-1 items-center bg-[#F8FAFC] rounded-xl py-2.5 border border-[#E2E8F0]"
+                >
+                  <Ionicons name={section.icon} size={16} color="#2563EB" />
+                  <Text className="text-[10px] font-semibold text-[#334155] mt-1">{section.label}</Text>
+                </View>
+              ))}
+            </View>
           </View>
         ) : isLoadingQuestionnaire ? (
           <View className="bg-white rounded-2xl p-6 mb-4 border border-[#E2E8F0] items-center">
@@ -166,13 +207,17 @@ export function AiCoachScreen({ onOpenReport }: AiCoachScreenProps) {
           </View>
         ) : questionnaireError ? (
           <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0]">
-            <Text className="text-xs text-[#475569] mb-3">{questionnaireError}</Text>
-            <Pressable
-              onPress={onOpenReport}
-              className="self-start bg-[#EEF3FF] px-4 py-2 rounded-xl active:opacity-80"
-            >
-              <Text className="text-xs font-bold text-[#0754D8]">View Weekly Report →</Text>
-            </Pressable>
+            <Text className={`text-xs text-[#475569] ${notEnoughData ? '' : 'mb-3'}`}>
+              {questionnaireError}
+            </Text>
+            {!notEnoughData && (
+              <Pressable
+                onPress={onOpenReport}
+                className="self-start bg-[#EEF3FF] px-4 py-2 rounded-xl active:opacity-80"
+              >
+                <Text className="text-xs font-bold text-[#0754D8]">View Weekly Report →</Text>
+              </Pressable>
+            )}
           </View>
         ) : (
           <>

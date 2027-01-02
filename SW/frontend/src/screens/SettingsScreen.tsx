@@ -8,6 +8,7 @@ import { SectionHeader } from '@/components/settings/SectionHeader';
 import { SettingsLink } from '@/components/settings/SettingsLink';
 import { SubscriptionStoreCard } from '@/components/settings/SubscriptionStoreCard';
 import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
 
 type SettingsScreenProps = {
   onOpenAccountSettings: () => void;
@@ -50,7 +51,9 @@ export function SettingsScreen({ onOpenAccountSettings, onOpenDeviceSettings }: 
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]" edges={['top']}>
-      <AppHeader />
+      <AppHeader>
+        <DeviceStatusPills />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-5"

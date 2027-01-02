@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { PrivacyControlsCard } from '@/components/settings/PrivacyControlsCard';
 import { useAccountSettings } from '@/hooks/useAccountSettings';
 import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
 
 interface AccountSettingsScreenProps {
   onBack: () => void;
@@ -30,7 +31,9 @@ export function AccountSettingsScreen({ onBack, onChangePlan }: AccountSettingsS
 
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
-      <AppHeader title="Account Settings" onBack={onBack} />
+      <AppHeader title="Account Settings" onBack={onBack}>
+        <DeviceStatusPills />
+      </AppHeader>
 
       <ScrollView
         className="flex-1 px-5 pt-5"

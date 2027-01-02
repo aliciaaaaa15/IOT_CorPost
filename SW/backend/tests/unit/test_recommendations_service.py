@@ -7,7 +7,6 @@ from fastapi import BackgroundTasks
 from app.core.date_ranges import weekly_range
 from app.core.exceptions import (
     ConflictException,
-    ConsentRequiredException,
     PremiumRequiredException,
     ValidationException,
 )
@@ -48,18 +47,26 @@ class TestGetQuestionnaire:
         with pytest.raises(PremiumRequiredException):
             service.get_questionnaire_statements(db, user)
 
-    def test_user_without_consent_is_rejected(self, db, premium_user):
+    def test_consent_is_not_required(self, db, premium_user):
         premium_user.consent = False
+        seed_week(db, premium_user, monday())
 
-        with pytest.raises(ConsentRequiredException):
+        assert service.get_questionnaire_statements(db, premium_user)["questions"]
+
+    @pytest.mark.parametrize("readings", [0, service.MIN_WEEKLY_VALID_READINGS - 1])
+    def test_not_enough_data_is_rejected(self, db, premium_user, readings):
+        seed_week(db, premium_user, monday(), readings_per_hour=readings, hours=(9,))
+
+        with pytest.raises(ConflictException) as exc:
             service.get_questionnaire_statements(db, premium_user)
+        assert exc.value.code == ResponseCode.WEEKLY_NOT_ENOUGH_DATA
 
-    def test_without_readings_it_still_returns_questions(self, db, premium_user):
-        result = service.get_questionnaire_statements(db, premium_user)
-
-        questions = result["questions"]
-        assert questions[0]["id"] == "low_coverage"  # no data: coverage is 0
-        assert questions[-1]["id"] == "anything_else"
+        with pytest.raises(ConflictException):
+            service.generate_weekly_report(
+                QuestionnaireAnswer(answers=[Answer(question_id="next_goal", option_id="breaks")]),
+                BackgroundTasks(), db, premium_user,
+            )
+        assert db.query(WeeklyReport).count() == 0
 
     def test_questions_follow_the_data(self, db, premium_user):
         seed_week(db, premium_user, monday())  # ~67 % good, all in the morning
@@ -102,6 +109,7 @@ class TestGenerateValidatesAnswers:
             week_end=old_start + timedelta(days=6), created_at=datetime.now(timezone.utc),
         ))
         db.commit()
+        seed_week(db, premium_user, monday())
         bad = QuestionnaireAnswer(answers=[Answer(question_id="nope", option_id="x")])
 
         with pytest.raises(ValidationException):
@@ -136,6 +144,7 @@ class TestAbandonedPendingReport:
 
     def test_abandoned_pending_report_does_not_block(self, db, premium_user):
         self.add_pending(db, premium_user, service.PENDING_TIMEOUT + timedelta(minutes=1))
+        seed_week(db, premium_user, monday())
 
         questions = service.get_questionnaire_statements(db, premium_user)["questions"]
         tasks = BackgroundTasks()

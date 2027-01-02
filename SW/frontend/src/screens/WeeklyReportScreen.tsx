@@ -7,6 +7,7 @@ import { recommendationsApiService } from '@/services/ai/aiReportService';
 import { WeeklyReportApiResponse } from '@/types/aiCoach';
 import { RecommendationsCard } from '@/components/ai-coach/RecommendationsCard';
 import { AppHeader } from '@/components/ui/AppHeader';
+import { DeviceStatusPills } from '@/components/ui/DeviceStatusPills';
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton';
 
 interface WeeklyReportScreenProps {
@@ -55,6 +56,7 @@ export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
   return (
     <SafeAreaView className="flex-1 bg-[#F4F7FD]">
       <AppHeader title="Weekly Report" onBack={onBack}>
+        <DeviceStatusPills />
       </AppHeader>
 
       <ScrollView
@@ -81,24 +83,25 @@ export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
           </View>
         ) : (
           <>
-            <View className="flex-row items-center justify-end mb-4">
-              <View className="bg-[#EEF3FF] px-3 py-1.5 rounded-full">
-                <Text className="text-xs font-bold text-[#2563EB]">• AI Generated Report</Text>
-              </View>
-            </View>
-
             {/* Summary */}
             <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
-              <Text className="text-xs font-bold text-[#2563EB] mb-2">
-                Personalized AI Summary
-              </Text>
+              <View className="flex-row items-center mb-2">
+                <Ionicons name="document-text-outline" size={18} color="#2563EB" />
+                <Text className="text-sm font-extrabold text-[#101D35] ml-2 flex-1">Personalized AI Summary</Text>
+                <View className="bg-[#EEF3FF] px-2.5 py-1 rounded-full">
+                  <Text className="text-[10px] font-bold text-[#2563EB]">AI Generated</Text>
+                </View>
+              </View>
               <Text className="text-xs text-[#334155] leading-5">{report.summary}</Text>
             </View>
 
             {/* Highlights */}
             {report.highlights?.length > 0 && (
               <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
-                <Text className="text-xs font-bold text-emerald-700 mb-2">Highlights</Text>
+                <View className="flex-row items-center mb-2">
+                  <Ionicons name="star-outline" size={18} color="#047857" />
+                  <Text className="text-sm font-extrabold text-[#101D35] ml-2">Highlights</Text>
+                </View>
                 {report.highlights.map((item, idx) => (
                   <View key={idx} className="mb-2">
                     <Text className="text-xs font-bold text-[#101D35]">{item.title}</Text>
@@ -112,10 +115,8 @@ export function WeeklyReportScreen({ onBack }: WeeklyReportScreenProps) {
             {report.patterns?.length > 0 && (
               <View className="bg-white rounded-2xl p-4 mb-4 border border-[#E2E8F0] shadow-sm">
                 <View className="flex-row items-center mb-2">
-                  <Ionicons name="analytics-outline" size={14} color="#64748B" />
-                  <Text className="text-xs font-bold text-[#173B82] ml-1.5">
-                    Detected Patterns
-                  </Text>
+                  <Ionicons name="analytics-outline" size={18} color="#2563EB" />
+                  <Text className="text-sm font-extrabold text-[#101D35] ml-2">Detected Patterns</Text>
                 </View>
                 {report.patterns.map((item, idx) => (
                   <View key={idx} className="mb-2">
